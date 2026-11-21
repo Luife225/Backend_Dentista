@@ -1,4 +1,5 @@
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,30 @@ import server
 
 
 class CoroVozPythonTest(unittest.TestCase):
+    def test_http_analyze_keeps_reference_timezone_and_rejects_invalid_context(self):
+        class Probe:
+            path = "/patient/analyze"
+            def __init__(self, data):
+                encoded = json.dumps(data).encode("utf-8")
+                self.headers = {"Content-Length": str(len(encoded)), "Content-Type": "application/json"}
+                self.rfile = io.BytesIO(encoded)
+            def authorized(self):
+                return True
+            def respond(self, status, payload):
+                self.response = (status, payload)
+        payload = {"text": "citas de mañana", "referenceDateTime": "2026-11-17T02:00:00+00:00"}
+        probe = Probe(payload)
+        server.Handler.do_POST(probe)
+        self.assertEqual(200, probe.response[0])
+        self.assertEqual(("2026-11-17", "2026-11-18"), (probe.response[1]["query"]["date"], probe.response[1]["query"]["endDate"]))
+        for invalid in [[], {**payload, "referenceDateTime": "2026-11-17T02:00:00"},
+                        {**payload, "appointmentDraft": []}, {**payload, "agendaContext": "context"},
+                        {**payload, "appointmentDraft": {"time": 1600}}, {**payload, "agendaContext": {"date": ["2026-11-17"]}}]:
+            with self.subTest(invalid=invalid):
+                probe = Probe(invalid)
+                server.Handler.do_POST(probe)
+                self.assertEqual(400, probe.response[0])
+
     def test_health_reports_model_readiness_without_service_token(self):
         class Probe:
             path = "/health"
@@ -255,8 +280,152 @@ class CoroVozPythonTest(unittest.TestCase):
                 self.assertTrue(analyze_appointment(phrase, now)["appointment"]["clarification"])
 
     def test_private_queries_do_not_use_luna(self):
-        for text in ["alergias de sofia castillo", "radiografías de carlos gamboa", "historial de castillo"]:
+        for text in ["alergias de sofia castillo", "radiografías de carlos gamboa", "historial de castillo",
+                     "maria lopez quiere consultar el calendario", "quiero ver una cita para maria",
+                     "necesito ayuda juan perez", "calendario mi contraseña es secreto"]:
             self.assertFalse(safe_help_query(text))
+
+    def test_operational_synonyms_share_structured_intents(self):
+        now = datetime(2026, 11, 16, 18, tzinfo=timezone.utc)
+        for phrase in ["Próxima cita.", "Siguiente cita.", "¿Cuál es la cita que sigue?", "¿Quién viene después?", "SIGIENTE CITA"]:
+            with self.subTest(phrase=phrase):
+                plan = analyze(phrase, now=now)
+                self.assertEqual("agenda", plan["field"])
+                self.assertEqual("next", plan["query"]["mode"])
+        for phrase in ["¿Qué pacientes tengo hoy?", "Enséñame la agenda del día.", "pacientes que vienen hoy"]:
+            plan = analyze(phrase, now=now)
+            self.assertEqual(("list", "2026-11-16"), (plan["query"]["mode"], plan["query"]["date"]))
+        for phrase in ["Muéstrame las canceladas.", "¿Cuáles fueron anuladas?"]:
+            self.assertEqual("CANCELADA", analyze(phrase, now=now)["query"]["status"])
+        for phrase in ["Voy a agendar una cita.", "Quiero programar una consulta.", "Necesito sacar una cita.", "Quiero ajendar una cita"]:
+            self.assertEqual("appointment_draft", analyze(phrase, now=now)["field"])
+
+    def test_draft_continuation_keeps_slots_and_exposes_only_changed_fields(self):
+        now = datetime(2026, 11, 16, 18, tzinfo=timezone.utc)
+        first = analyze("Necesito programar una cita virtual", now=now)["appointment"]
+        patient = analyze("Para Ana Rodríguez", first, now=now)
+        self.assertEqual(["ana", "rodriguez"], patient["search"])
+        self.assertEqual(["patient"], patient["appointment"]["updatedFields"])
+        second = analyze("El viernes a las 10 de la mañana", first, now=now)["appointment"]
+        self.assertEqual(("2026-11-20", "10:00", "VIRTUAL"), (second["date"], second["time"], second["modality"]))
+        third = analyze("No, mejor a las 11", second, now=now)["appointment"]
+        self.assertEqual(("2026-11-20", "11:00", "VIRTUAL"), (third["date"], third["time"], third["modality"]))
+        self.assertEqual(["time"], third["updatedFields"])
+        invalid = analyze("Mejor a las 25:00", third, now=now)["appointment"]
+        self.assertEqual("11:00", invalid["time"])
+        self.assertEqual([], invalid["updatedFields"])
+        self.assertTrue(invalid["clarification"])
+
+    def test_complete_draft_extracts_names_without_resolving_or_inventing_ids(self):
+        now = datetime(2026, 11, 16, 18, tzinfo=timezone.utc)
+        plan = analyze("Agenda una cita para María López mañana a las 4 de la tarde con el doctor Carlos para una limpieza", now=now)
+        draft = plan["appointment"]
+        self.assertEqual(["maria", "lopez"], plan["search"])
+        self.assertEqual("carlos", draft["dentistSearch"])
+        self.assertEqual("limpieza", draft["serviceSearch"])
+        self.assertEqual(("2026-11-17", "16:00"), (draft["date"], draft["time"]))
+        self.assertNotIn("dentistId", draft)
+        self.assertNotIn("patientId", draft)
+
+    def test_negations_ambiguity_and_unrelated_messages_never_prepare_a_draft(self):
+        for phrase in ["No quiero agendar una cita", "Nunca reserves una cita", "¿Cómo saco una cita?", "Cancelar una cita", "Mi gato juega", "Para Ana Rodríguez"]:
+            self.assertIsNone(analyze_appointment(phrase), phrase)
+        for phrase in ["Agenda una cita mañana o el viernes a las 16:00", "Agenda una cita el 31/02/2027 a las 16:00"]:
+            draft = analyze_appointment(phrase)["appointment"]
+            self.assertIsNone(draft["date"])
+            self.assertTrue(draft["clarification"])
+
+    def test_agenda_context_finance_and_clinic_midnight(self):
+        now = datetime(2026, 11, 17, 2, tzinfo=timezone.utc)  # Still Nov 16 in Peru.
+        plan = analyze("citas de mañana", now=now)
+        self.assertEqual("2026-11-17", plan["query"]["date"])
+        context = {"date": "2026-11-20", "endDate": "2026-11-21", "status": "CONFIRMADA", "appointmentId": "5"}
+        for phrase, selection in [("¿Y la primera?", "first"), ("¿Con qué odontólogo es?", "professional")]:
+            followup = analyze(phrase, agenda_context=context, now=now)["query"]
+            self.assertEqual(selection, followup["selection"])
+            self.assertEqual("2026-11-20", followup["date"])
+            self.assertEqual("5", followup["appointmentId"])
+        for phrase, metric in [("Cuánto cobramos este mes", "collections"), ("Cuánto se facturó este mes", "sales"),
+                               ("Cuál es la ganancia este mes", "profit"), ("cuentas por cobrar", "receivables")]:
+            self.assertEqual(metric, analyze(phrase, now=now)["metric"])
+        self.assertEqual("next_appointment", analyze("Siguiente cita de Ana Pérez", now=now)["field"])
+        self.assertEqual(["ana", "perez"], analyze("Siguiente cita de Ana Pérez", now=now)["search"])
+
+    def test_admin_help_has_no_clinical_navigation(self):
+        for intent in ["ODONTOGRAMA", "HISTORIA", "RADIOGRAFIAS"]:
+            self.assertEqual("", self.knowledge.answer("ayuda", "ADMIN_CLINICA", intent)["route"])
+        self.assertEqual("USUARIOS_CREAR", self.knowledge.answer("crear usuarios", "ADMIN_CLINICA", "USUARIOS_CREAR")["intent"])
+
+    def test_agenda_periods_match_exclusive_backend_contract_and_states(self):
+        now = datetime(2026, 11, 16, 18, tzinfo=timezone.utc)
+        cases = [
+            ("citas de hoy", "2026-11-16", "2026-11-17", None),
+            ("citas de mañana", "2026-11-17", "2026-11-18", None),
+            ("cuántas citas tenemos este mes", "2026-11-01", "2026-12-01", None),
+            ("citas finalizadas esta semana", "2026-11-16", "2026-11-23", "FINALIZADA"),
+            ("cuáles no asistieron ayer", "2026-11-15", "2026-11-16", "NO_SHOW"),
+        ]
+        for phrase, start, end, status in cases:
+            with self.subTest(phrase=phrase):
+                plan = analyze(phrase, now=now)
+                self.assertEqual("agenda", plan["field"])
+                self.assertEqual((start, end, status), (plan["query"]["date"], plan["query"]["endDate"], plan["query"]["status"]))
+        self.assertEqual("profitability", analyze("rentabilidad de la clínica", now=now)["metric"])
+        self.assertFalse(analyze("No quiero consultar citas de hoy", now=now)["handles"])
+
+    def test_partial_draft_does_not_guess_modality_and_accepts_clock_reply(self):
+        now = datetime(2026, 11, 16, 18, tzinfo=timezone.utc)
+        draft = analyze("Necesito sacar una cita", now=now)["appointment"]
+        self.assertIsNone(draft["modality"])
+        for phrase, expected in [("16:00", "16:00"), ("4 pm", "16:00"), ("mañana 16:00", "16:00")]:
+            with self.subTest(phrase=phrase):
+                updated = analyze(phrase, appointment_draft=draft, now=now)["appointment"]
+                self.assertEqual(expected, updated["time"])
+        self.assertIsNone(analyze_appointment("16:00", now))
+
+    def test_odontogram_read_queries_are_clinical_and_keep_patient_identity(self):
+        missing = analyze("¿Qué piezas dentales están registradas como ausentes?")
+        self.assertEqual(("odontogram_missing", True, []), (missing["field"], missing["restricted"], missing["search"]))
+        piece = analyze("Muéstrame las observaciones de la pieza 36 del paciente Ana Pérez")
+        self.assertEqual(("odontogram_piece", True, 36), (piece["field"], piece["restricted"], piece["piece"]))
+        self.assertEqual(["ana", "perez"], piece["search"])
+        for phrase in ["Notas de la pieza 99", "Observaciones de la pieza 36 y pieza 24", "Notas del diente"]:
+            plan = analyze(phrase)
+            self.assertIsNone(plan["piece"])
+            self.assertTrue(plan["clarification"])
+
+    def test_named_agenda_filters_are_explicit_and_survive_followups(self):
+        now = datetime(2026, 11, 18, 18, tzinfo=timezone.utc)
+        for phrase, doctors, patients in [
+            ("Citas del doctor Carlos mañana", ["carlos"], []),
+            ("Próxima cita del doctor Carlos", ["carlos"], []),
+            ("Citas de Juan de la Cruz hoy", [], ["juan", "de", "la", "cruz"]),
+            ("Citas del paciente Juan Pérez mañana con la doctora Ana López", ["ana", "lopez"], ["juan", "perez"]),
+        ]:
+            with self.subTest(phrase=phrase):
+                plan = analyze(phrase, now=now)
+                self.assertEqual("agenda", plan["field"])
+                self.assertEqual(doctors, plan["query"]["dentistSearch"])
+                self.assertEqual(patients, plan["query"]["patientSearch"])
+                followup = analyze("¿Y la primera?", agenda_context=plan["query"], now=now)["query"]
+                self.assertEqual(doctors, followup["dentistSearch"])
+                self.assertEqual(patients, followup["patientSearch"])
+        self.assertTrue(analyze("Citas de Juan o Ana hoy", now=now)["query"]["clarification"])
+        self.assertEqual([], analyze("Citas de hoy", now=now)["query"]["patientSearch"])
+        partial_context = analyze("Y la primera", agenda_context={"date": "2026-11-20"}, now=now)["query"]
+        self.assertEqual("2026-11-21", partial_context["endDate"])
+        for phrase in ["No me muestres las citas de hoy", "No nos enseñes la siguiente cita", "No abras la agenda de hoy"]:
+            self.assertFalse(analyze(phrase, now=now)["handles"])
+
+    def test_compound_names_and_contextual_clinical_questions_keep_identity(self):
+        now = datetime(2026, 11, 18, 18, tzinfo=timezone.utc)
+        draft = analyze("Agenda una cita para Juan de la Cruz mañana a las 16:00 con el doctor José de la Rosa", now=now)
+        self.assertEqual(["juan", "de", "la", "cruz"], draft["search"])
+        self.assertEqual("jose de la rosa", draft["appointment"]["dentistSearch"])
+        plan = analyze("¿Qué tratamientos están pendientes para este paciente?")
+        self.assertEqual(("treatment", [], True), (plan["field"], plan["search"], plan["restricted"]))
+        plan = analyze("¿Cuándo fue la última atención registrada?")
+        self.assertEqual(("last_attention", [], True), (plan["field"], plan["search"], plan["restricted"]))
 
     def test_audio_validation_without_model(self):
         def wav(rate=16000, sample=b"\x00\x20"):

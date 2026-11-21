@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from knowledge import CLINICAL_TERMS, Knowledge, plain
+from knowledge import CLINICAL_TERMS, Knowledge, STOP, plain
 
 MODEL = "gpt-6-luna"
 INPUT_MICRO_USD_PER_TOKEN = Decimal("0.1")
@@ -27,9 +27,15 @@ RESERVED_MICRO_USD = math.ceil(RESERVED_INPUT_TOKENS * INPUT_MICRO_USD_PER_TOKEN
 BOGOTA = timezone(timedelta(hours=-5))
 DEFAULT_DB = Path(__file__).resolve().parent.parent / ".corovoz" / "luna_usage.sqlite"
 
+# Optional external classification is help-only and fail-closed. Unknown tokens may
+# be lowercase names or private narrative; they must stay in the local service.
+HELP_WORDS = STOP | set("coronyx corovoz consultar consulto consulta consultas calendario agenda citas cita turno turnos reservar reserva reservo programar programo agendar agendo abrir abre abro entrar entro ver mostrar muestra muestrame ensename buscar busca busco encontrar registrar registro crear crea nuevo nueva nuevos nuevas editar edito modificar actualizar cambiar cambio cancelo cancelar reprogramar reprogramo filtrar filtro filtros fecha fechas horario horarios disponibilidad odontologo odontologos doctor doctores profesional profesionales paciente pacientes inactivo inactivos archivado archivados cuenta cuentas usuario usuarios acceso acceder sesion cerrar inicio iniciar permisos permiso rol roles configuracion configurar notificaciones avisos documentos documento archivo archivos adjunto adjuntos subir cargar descargar guardar guardado guardan cambios pantalla modulo modulos ficha fichas boton botones error errores problema problemas disponible disponibles bloqueado bloqueada expirada expirado microfono voz escucha escuchar dictado dictar detener parar pausa pausas audio sonido funciona funcionan funciona usar uso utiliza utilizar plataforma sistema aplicacion opciones opcion ayuda ayudame quiero quisiera necesito puedo puedes porfa favor hola gracias donde como porque cuando que cual cuales todas todos solo aqui ahi ahora esta estan tiene tengo se si al del el la los las de para con por en y o un una mis mi tus su sus me te lo le hacer hago hacerla hacerlo guia instrucciones pasos revisar reviso revisar correccion corregir confirmar confirmacion confirmar estado estados citas pendientes confirmadas canceladas verlas verlos gestion gestionar odontograma radiografias inventario caja reportes demostracion consulta virtual teleodontologia servicios integraciones stock materiales cuentas acceso".split())
+
 
 def safe_help_query(text: str) -> bool:
     value = plain(text)
+    if not set(value.split()).issubset(HELP_WORDS):
+        return False
     if CLINICAL_TERMS.search(value) or re.search(r"\d|@|\b(?:dni|cedula|telefono|correo|alergias?|historia|historial|expediente|recetas?|radiografias?|antecedentes)\b", value):
         return False
     if re.search(r"\bpaciente\s+\w+", value) and not re.search(r"\bpaciente\s+(?:nuevo|inactivo|archivado)\b", value):
@@ -141,7 +147,7 @@ class LunaClassifier:
                             "Elige solo una intención del catálogo si es clara. Si faltan datos o hay varias tareas posibles, responde AMBIGUOUS. "
                             "Para consultas clínicas, diagnósticos, medicamentos o temas ajenos al sistema, responde UNKNOWN. "
                             "No respondas la pregunta ni inventes acciones.",
-            "input": f"Catálogo:\n{catalog}\n\nPregunta: {text}",
+            "input": f"Catálogo:\n{catalog}\n\nPregunta: {plain(text)}",
             "text": {"format": {"type": "json_schema", "name": "corovoz_intent", "strict": True,
                                 "schema": {"type": "object", "properties": {
                                     "intent": {"type": "string", "enum": [*allowed, "UNKNOWN", "AMBIGUOUS"]}},

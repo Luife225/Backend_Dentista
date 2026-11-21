@@ -349,7 +349,11 @@ class Block1SessionIntegrationTest {
     }
 
     @Test void migrationsPreserveSeedsAndUseBigint() {
-        assertEquals(15, jdbc.queryForObject("select count(*) from flyway_schema_history where success", Integer.class));
+        var versions = jdbc.queryForList("select version from flyway_schema_history where success", String.class);
+        for (int version = 1; version <= 15; version++) {
+            assertTrue(versions.contains(Integer.toString(version)), "Falta la migración del bloque 1: V" + version);
+        }
+        assertEquals(0L, jdbc.queryForObject("select count(*) from flyway_schema_history where not success", Long.class));
         assertEquals("bigint", jdbc.queryForObject("select data_type from information_schema.columns where table_name='usuario' and column_name='session_version'", String.class));
         assertTrue(users.findByCorreoIgnoreCase("admin@coronyx.pe").isPresent());
         assertTrue(users.findByCorreoIgnoreCase("superadmin@coronyx.pe").isPresent());

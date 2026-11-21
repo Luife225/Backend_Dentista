@@ -10,6 +10,7 @@ import pe.edu.utp.coronyx.backend.model.Patient;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.OffsetDateTime;
 
 @Repository
 public interface PatientRepository extends JpaRepository<Patient, Long> {
@@ -25,4 +26,5 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
     Optional<Patient> findFirstByUsuarioId(Long usuarioId);
     List<Patient> findByUsuarioId(Long usuarioId);
     long countByClinicaId(Long clinicaId);
+    long countByClinicaIdAndFechaCreacionGreaterThanEqualAndFechaCreacionLessThan(Long clinicaId, OffsetDateTime start, OffsetDateTime end);
 }

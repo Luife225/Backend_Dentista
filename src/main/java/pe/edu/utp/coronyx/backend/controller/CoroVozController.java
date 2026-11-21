@@ -29,7 +29,12 @@ public class CoroVozController {
                          @Pattern(regexp = "[1-9][0-9]{0,17}") String patientId,
                          Integer contextPiece,
                          @Size(max = 80) String selectedIntent,
-                         Boolean patientConfirmed) {
+                         Boolean patientConfirmed,
+                         @Valid CoroVozHelp.AppointmentDraft appointmentDraft,
+                         @Valid CoroVozHelp.AgendaContext agendaContext) {
+        public Prompt(String text, String patientId, Integer contextPiece, String selectedIntent, Boolean patientConfirmed) {
+            this(text, patientId, contextPiece, selectedIntent, patientConfirmed, null, null);
+        }
         public Prompt(String text) { this(text, null, null, null, false); }
         public Prompt(String text, String patientId, Integer contextPiece) { this(text, patientId, contextPiece, null, false); }
         public Prompt(String text, String patientId, Integer contextPiece, String selectedIntent) { this(text, patientId, contextPiece, selectedIntent, false); }
@@ -38,9 +43,9 @@ public class CoroVozController {
     @PostMapping("/general")
     public CoroVozHelp.Answer general(@Valid @RequestBody Prompt prompt,
             @AuthenticationPrincipal UserPrincipal principal) {
-        requireRole(principal, "ODONTOLOGO", "RECEPCIONISTA");
+        requireRole(principal, "ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA");
         if (prompt.selectedIntent() != null) return help.answer(prompt.text(), principal.getRol(), prompt.selectedIntent(), principal.getUserId(), principal.getClinicaId());
-        if (patients.handles(prompt.text())) return patients.answer(prompt.text(), prompt.patientId(), principal, Boolean.TRUE.equals(prompt.patientConfirmed()));
+        if (patients.handles(prompt.text(), prompt.appointmentDraft(), prompt.agendaContext())) return patients.answer(prompt.text(), prompt.patientId(), principal, Boolean.TRUE.equals(prompt.patientConfirmed()), prompt.appointmentDraft(), prompt.agendaContext());
         if (Boolean.TRUE.equals(prompt.patientConfirmed())) return patients.answer("Resumen del paciente", prompt.patientId(), principal, true);
         var nameChoice = patients.suggestName(prompt.text(), principal);
         if (nameChoice != null) return nameChoice;

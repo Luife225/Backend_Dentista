@@ -25,13 +25,16 @@ public class OdontogramService {
     private final VersionOdontogramaRepository versionRepository;
     private final HallazgoOdontogramaRepository hallazgoRepository;
     private final PatientRepository patientRepository;
+    private final pe.edu.utp.coronyx.backend.service.corovoz.CoroVozAccess patientAccess;
 
     public OdontogramService(VersionOdontogramaRepository versionRepository,
                              HallazgoOdontogramaRepository hallazgoRepository,
-                             PatientRepository patientRepository) {
+                             PatientRepository patientRepository,
+                             pe.edu.utp.coronyx.backend.service.corovoz.CoroVozAccess patientAccess) {
         this.versionRepository = versionRepository;
         this.hallazgoRepository = hallazgoRepository;
         this.patientRepository = patientRepository;
+        this.patientAccess = patientAccess;
     }
 
     private void validateSecurity(UserPrincipal principal) {
@@ -49,11 +52,7 @@ public class OdontogramService {
         if (patient.getClinica() == null || !patient.getClinica().getId().equals(principal.getClinicaId())) {
             throw new NoSuchElementException("Paciente no encontrado con ID: " + pacienteId);
         }
-        if ("PACIENTE".equalsIgnoreCase(principal.getRol())) {
-            if (principal.getPatient() == null || !patient.getId().equals(principal.getPatient().getId())) {
-                throw new AccessDeniedException("Acceso denegado: un paciente solo puede consultar su propio odontograma");
-            }
-        }
+        patientAccess.requirePatient(pacienteId, principal);
         return patient;
     }
 
@@ -181,6 +180,7 @@ public class OdontogramService {
         if (!version.getClinica().getId().equals(principal.getClinicaId())) {
             throw new NoSuchElementException("Versión de odontograma no encontrada");
         }
+        patientAccess.requirePatient(version.getPaciente().getId(), principal);
 
         // Idempotencia: si ya estaba confirmada, retornar sin mutar
         if ("CONFIRMADO".equalsIgnoreCase(version.getEstado())) {
@@ -213,6 +213,7 @@ public class OdontogramService {
         if (!prevVersion.getClinica().getId().equals(principal.getClinicaId())) {
             throw new NoSuchElementException("Versión de odontograma no encontrada");
         }
+        patientAccess.requirePatient(prevVersion.getPaciente().getId(), principal);
 
         if (!"CONFIRMADO".equalsIgnoreCase(prevVersion.getEstado())) {
             throw new IllegalStateException("La versión previa debe estar confirmada antes de generar una nueva versión.");
@@ -266,6 +267,7 @@ public class OdontogramService {
         if (!version.getClinica().getId().equals(principal.getClinicaId())) {
             throw new NoSuchElementException("Versión de odontograma no encontrada");
         }
+        patientAccess.requirePatient(version.getPaciente().getId(), principal);
 
         if ("CONFIRMADO".equalsIgnoreCase(version.getEstado()) || "CONFIRMADA".equalsIgnoreCase(version.getEstado())) {
             throw new IllegalStateException("La versión activa del odontograma ya fue confirmada y es inmutable.");

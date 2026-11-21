@@ -19,10 +19,19 @@ pantallas. Los borradores no se presentan como hechos confirmados. Un campo vac�
 significa «sin información registrada». Listar una radiografía confirma su registro,
 sin interpretar su imagen. Recepción conserva únicamente el acceso administrativo.
 
-«Agenda una cita para [paciente] mañana a las 15:00 por limpieza» prepara el
-formulario. Si falta fecha/hora o es ambigua, pide aclararla. «Redirigir a la cita»
-abre Agenda en esa fecha y prellena paciente, hora, motivo y modalidad. La
-disponibilidad se valida en el formulario antes de confirmar y guardar la cita.
+«Agenda una cita para [paciente] mañana a las 15:00 por limpieza» abre el formulario
+editable. Si falta un dato o hay varias coincidencias, el campo queda pendiente.
+«No, mejor a las 16:00» corrige la hora de ese borrador. Java resuelve identificadores
+autorizados y el formulario consulta disponibilidad antes de habilitar el guardado.
+La creación se confirma en el formulario.
+
+«Enséñame las citas de mañana», «¿y la primera?» y «¿con qué odontólogo es?» usan
+la agenda autorizada. «Reprogramar esta cita» ofrece abrir el registro seleccionado
+para usar los controles de Agenda. Recepción y administración consultan su clínica.
+Odontología consulta su agenda y los pacientes vinculados por una cita o atención.
+Solo administración recibe indicadores globales de pacientes e inasistencia.
+Los contratos financieros distinguen cobros, ventas, deuda y utilidad, con su
+disponibilidad registrada en `/api/v1/corovoz/analytics/capabilities`.
 
 El frontend ejecuta Silero VAD localmente para detectar voz. A los 3,5 segundos sin
 voz, el modo manual apaga el micrófono y ofrece el texto para revisión; el modo

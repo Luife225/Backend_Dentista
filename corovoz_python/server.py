@@ -3,6 +3,7 @@
 import hmac
 import json
 import os
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from dental import parse, revise
@@ -70,7 +71,12 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self.respond(200, {"text": transcribe(content)})
                 return
+            if length > 8192:
+                self.respond(413, {"message": "Contexto demasiado grande"})
+                return
             data = json.loads(content)
+            if not isinstance(data, dict):
+                raise ValueError("Se requiere un objeto JSON")
             text = data.get("text", "")
             if not isinstance(text, str) or not text.strip() or len(text) > 600:
                 self.respond(400, {"message": "Escribe una frase de hasta 600 caracteres"})
@@ -79,7 +85,27 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, general_answer(text, data.get("role", ""), data.get("selectedIntent"),
                                                  data.get("userId"), data.get("clinicId")))
             elif self.path == "/patient/analyze":
-                self.respond(200, analyze(text))
+                for context_name in ("appointmentDraft", "agendaContext"):
+                    context = data.get(context_name)
+                    if context is not None and not isinstance(context, dict):
+                        raise ValueError("Contexto inválido")
+                    for field in ("date", "endDate", "time", "reason", "modality", "dentistSearch", "serviceSearch", "patientId", "dentistId", "status", "appointmentId"):
+                        if context_name == "agendaContext" and field == "dentistSearch":
+                            continue
+                        value = (context or {}).get(field)
+                        if value is not None and (not isinstance(value, str) or len(value) > 500):
+                            raise ValueError("Campo de contexto inválido")
+                    if context_name == "agendaContext":
+                        for field in ("dentistSearch", "patientSearch"):
+                            value = (context or {}).get(field)
+                            if value is not None and (not isinstance(value, list) or len(value) > 8
+                                                      or any(not isinstance(term, str) or len(term) > 80 for term in value)):
+                                raise ValueError("Filtro de contexto inválido")
+                reference = data.get("referenceDateTime")
+                now = datetime.fromisoformat(reference) if isinstance(reference, str) else None
+                if now is not None and now.tzinfo is None:
+                    raise ValueError("Se requiere zona horaria")
+                self.respond(200, analyze(text, data.get("appointmentDraft"), data.get("agendaContext"), now))
             elif self.path in {"/odontograma/interpretar", "/odontograma/editar"}:
                 if data.get("role") != "ODONTOLOGO":
                     self.respond(403, {"message": "Rol no autorizado"})

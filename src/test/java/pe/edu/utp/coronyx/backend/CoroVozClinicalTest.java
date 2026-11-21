@@ -126,6 +126,10 @@ class CoroVozClinicalTest {
         assertEquals("CITA_BORRADOR", answer.intent()); assertEquals("15:00", answer.appointmentDraft().time());
         assertEquals("1", answer.appointmentDraft().patientId()); assertEquals("limpieza", answer.appointmentDraft().reason());
         verifyNoInteractions(appointments, attachments, history);
-        assertEquals("CITA_ACLARAR", service.answer("Agenda una cita mañana a las 3", null, principal).intent());
+        var ambiguous = service.answer("Agenda una cita mañana a las 3", null, principal);
+        assertEquals("CITA_BORRADOR", ambiguous.intent());
+        assertNotNull(ambiguous.appointmentDraft().date());
+        assertNull(ambiguous.appointmentDraft().time());
+        assertTrue(ambiguous.appointmentDraft().missingFields().contains("time"));
     }
 }

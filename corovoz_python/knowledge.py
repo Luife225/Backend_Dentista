@@ -121,7 +121,7 @@ class Knowledge:
         self.centers = {k: normalize(dict(v)) for k, v in centers.items()}
 
     def answer(self, text: str, role: str, selected_intent: str | None = None) -> dict:
-        if role not in {"ODONTOLOGO", "RECEPCIONISTA"}:
+        if role not in {"ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA"}:
             raise PermissionError("Rol no autorizado")
         if selected_intent:
             article = self.articles.get(selected_intent)

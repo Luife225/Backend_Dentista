@@ -39,7 +39,7 @@ public class CoroVozSpeechController {
     }
 
     private void authorize(UserPrincipal principal) {
-        if (principal == null || !principal.hasOperativeClinic() || !Set.of("ODONTOLOGO", "RECEPCIONISTA").contains(principal.getRol())) {
+        if (principal == null || !principal.hasOperativeClinic() || !Set.of("ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA").contains(principal.getRol())) {
             throw new AccessDeniedException("Sesión no autorizada para CoroVoz");
         }
     }

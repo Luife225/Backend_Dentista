@@ -1,4 +1,4 @@
-param([string]$PostgresBin = 'C:\Program Files\PostgreSQL\18\bin', [int]$Port = 55462, [switch]$AllTests)
+param([string]$PostgresBin = 'C:\Program Files\PostgreSQL\18\bin', [int]$Port = 55462, [switch]$AllTests, [string]$JavaHome = $env:JAVA_HOME)
 $ErrorActionPreference = 'Stop'
 $previousEnvironment=@{}
 foreach ($name in @('CORONYX_TEST_DB_URL','CORONYX_TEST_STORAGE','JAVA_HOME')) { $previousEnvironment[$name]=[Environment]::GetEnvironmentVariable($name,'Process') }
@@ -17,7 +17,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo conectar a la base temporal.' }
     $env:CORONYX_TEST_DB_URL = "jdbc:postgresql://127.0.0.1:$Port/coronyx_closure"
     $env:CORONYX_TEST_STORAGE = Join-Path $testRoot 'storage'
-    $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'
+    if (!$JavaHome -or !(Test-Path -LiteralPath (Join-Path $JavaHome 'bin\java.exe'))) {
+        $JavaHome = @('C:\Program Files\Java\jdk-21') + @(Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName) |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_ 'bin\java.exe') } | Select-Object -First 1
+    }
+    if (!$JavaHome) { throw 'Indique -JavaHome con una instalación de Java 21.' }
+    $env:JAVA_HOME = $JavaHome
     $taskMaven = (Get-ChildItem (Join-Path $env:USERPROFILE '.m2\wrapper\dists\apache-maven-3.9.16\*\bin\mvn.cmd') | Select-Object -First 1).FullName
     if (!$taskMaven) { throw 'Primero inicialice Maven Wrapper del proyecto.' }
     $agent = (Get-ChildItem (Join-Path $env:USERPROFILE '.m2\repository\net\bytebuddy\byte-buddy-agent\*\byte-buddy-agent-*.jar') | Select-Object -Last 1).FullName

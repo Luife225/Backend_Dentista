@@ -16,8 +16,8 @@ import java.util.stream.Collectors;
 @Service
 public class CoroVozClinicalQueries {
     public static final Set<String> CLINICAL = Set.of("allergies", "background", "medications", "radiographs",
-            "history", "diagnosis", "treatment", "prescriptions", "procedures", "evolution", "indications",
-            "examination", "vitals", "odontogram", "blood_type");
+            "history", "last_attention", "diagnosis", "treatment", "prescriptions", "procedures", "evolution", "indications",
+            "examination", "vitals", "odontogram", "odontogram_missing", "odontogram_piece", "blood_type");
     private final AttachmentService attachments;
     private final ClinicalAttentionService history;
     private final OdontogramService odontograms;
@@ -29,6 +29,10 @@ public class CoroVozClinicalQueries {
     }
 
     public String answer(String field, PatientDto patient, UserPrincipal principal) {
+        return answer(field, patient, principal, null);
+    }
+
+    public String answer(String field, PatientDto patient, UserPrincipal principal, Integer piece) {
         if (CLINICAL.contains(field) && !"ODONTOLOGO".equals(principal.getRol()))
             throw new AccessDeniedException("La consulta clínica requiere el rol odontólogo");
         return switch (field) {
@@ -40,25 +44,31 @@ public class CoroVozClinicalQueries {
             case "address" -> recorded("Dirección", patient.getDireccion()) + " " + recorded("Ciudad", patient.getCiudad());
             case "birth_date" -> recorded("Fecha de nacimiento", patient.getFechaNacimiento() == null ? null : patient.getFechaNacimiento().toString());
             case "documents", "radiographs" -> files(field, patient, principal);
-            case "odontogram" -> odontogram(patient, principal);
-            case "history", "diagnosis", "treatment", "prescriptions", "procedures", "evolution", "indications", "examination", "vitals" -> clinicalHistory(field, patient);
+            case "odontogram", "odontogram_missing", "odontogram_piece" -> odontogram(field, piece, patient, principal);
+            case "history", "last_attention", "diagnosis", "treatment", "prescriptions", "procedures", "evolution", "indications", "examination", "vitals" -> clinicalHistory(field, patient);
             default -> null;
         };
     }
 
-    private String odontogram(PatientDto patient, UserPrincipal principal) {
+    private String odontogram(String field, Integer piece, PatientDto patient, UserPrincipal principal) {
+        if (field.equals("odontogram_piece") && (piece == null || piece / 10 < 1 || piece / 10 > 4 || piece % 10 < 1 || piece % 10 > 8))
+            return "Indica una sola pieza dental válida (notación FDI).";
         var versions = odontograms.getHistory(Long.parseLong(patient.getId()), principal);
         var confirmed = versions.stream().filter(v -> "CONFIRMADO".equals(v.getEstado()))
                 .max(Comparator.comparing(OdontogramaVersionDto::getNumeroVersion));
         if (confirmed.isEmpty()) return "No hay un odontograma confirmado. Hay " + versions.size() + " versiones registradas; los borradores requieren revisión.";
         var version = confirmed.get();
-        String findings = version.getHallazgos().stream().limit(20)
+        var selected = version.getHallazgos().stream()
+                .filter(f -> !field.equals("odontogram_missing") || "EXTRAIDO".equals(f.getCodigoCondicion()))
+                .filter(f -> !field.equals("odontogram_piece") || Objects.equals(piece, f.getCodigoPiezaDental())).toList();
+        String findings = selected.stream().limit(20)
                 .map(f -> "Pieza " + f.getCodigoPiezaDental() + ", " + f.getCodigoCondicion() + ", cara " + f.getCodigoSuperficieCara()
                         + (f.getNotaObservacion() == null || f.getNotaObservacion().isBlank() ? "" : ": " + clean(f.getNotaObservacion())))
                 .collect(Collectors.joining("; "));
         return "Fuente: odontograma confirmado, versión " + version.getNumeroVersion() + ", fecha " + version.getFechaConfirmacion() + ". "
-                + (findings.isEmpty() ? "No hay hallazgos registrados en esta versión." : findings)
-                + (version.getHallazgos().size() > 20 ? ". Muestro los primeros 20 hallazgos." : "");
+                + (findings.isEmpty() ? "No hay hallazgos registrados que coincidan con la consulta en esta versión." : findings)
+                + (field.equals("odontogram_missing") ? " Se muestran piezas registradas como EXTRAIDO; no se infiere ausencia a partir de piezas sin datos." : "")
+                + (selected.size() > 20 ? ". Muestro los primeros 20 hallazgos." : "");
     }
 
     private String files(String field, PatientDto patient, UserPrincipal principal) {
@@ -85,6 +95,8 @@ public class CoroVozClinicalQueries {
         if (confirmed.isEmpty()) return "No hay versiones clínicas confirmadas disponibles. Hay " + encounters.size()
                 + " atenciones registradas; los borradores requieren revisión del odontólogo.";
         var version = confirmed.getFirst();
+        if (field.equals("last_attention")) return "Última confirmación clínica registrada: " + version.getFechaConfirmacion()
+                + ", atención " + version.getAtencionClinicaId() + ". Fuente: versiones confirmadas; la fecha de firma puede diferir de la fecha de atención.";
         Map<String, Function<ClinicalVersionResponseDto, String>> fields = Map.of(
                 "diagnosis", ClinicalVersionResponseDto::getDiagnostico, "treatment", ClinicalVersionResponseDto::getPlanTratamiento,
                 "prescriptions", ClinicalVersionResponseDto::getRecetasPrescripciones, "procedures", ClinicalVersionResponseDto::getProcedimientos,
@@ -95,7 +107,8 @@ public class CoroVozClinicalQueries {
                     + " " + recorded("Plan de tratamiento", version.getPlanTratamiento())
                 : recorded("Dato solicitado", fields.get(field).apply(version));
         return "Fuente: última versión clínica confirmada, atención " + version.getAtencionClinicaId() + ", versión "
-                + version.getNumeroVersion() + ", fecha " + version.getFechaConfirmacion() + ". " + value;
+                + version.getNumeroVersion() + ", fecha " + version.getFechaConfirmacion() + ". " + value
+                + (field.equals("treatment") ? " El plan describe lo registrado; no hay un estado estructurado que permita confirmar qué tratamientos siguen pendientes." : "");
     }
 
     private static String recorded(String label, String value) {

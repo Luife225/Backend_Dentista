@@ -73,7 +73,7 @@ class FunctionalClosureTest {
         assertThrows(AccessDeniedException.class,()->service.updateClinicSchedule(999L,List.of(),principal)); verifyNoInteractions(clinics);
     }
     @Test void nonDentistsCannotReadTechnicalOdontogram() {
-        var service=new OdontogramService(mock(VersionOdontogramaRepository.class),mock(HallazgoOdontogramaRepository.class),mock(PatientRepository.class));
+        var service=new OdontogramService(mock(VersionOdontogramaRepository.class),mock(HallazgoOdontogramaRepository.class),mock(PatientRepository.class),mock(pe.edu.utp.coronyx.backend.service.corovoz.CoroVozAccess.class));
         for (String role:List.of("ADMIN_CLINICA","RECEPCIONISTA","PACIENTE")) {
             login(role); assertThrows(AccessDeniedException.class,()->service.getCurrentOdontogram(4L,principal));
         }

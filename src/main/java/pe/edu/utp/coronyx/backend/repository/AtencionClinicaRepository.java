@@ -11,6 +11,7 @@ import java.util.Optional;
 
 @Repository
 public interface AtencionClinicaRepository extends JpaRepository<AtencionClinica, Long> {
+    boolean existsByPacienteIdAndClinicaIdAndOdontologoId(Long pacienteId, Long clinicaId, Long odontologoId);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from AtencionClinica a where a.id = :id and a.clinica.id = :clinicaId")

@@ -116,4 +116,31 @@ class CoroVozHttpTest {
                     .content("{\"text\":\"y su teléfono\",\"patientId\":\"" + id + "\"}"))
                     .andExpect(status().isBadRequest());
     }
+
+    @Test void administratorCanUseGeneralButCannotSelectClinicalCapabilities() throws Exception {
+        login("ADMIN_CLINICA");
+        mvc.perform(post("/api/v1/corovoz/general").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"cómo agendo una cita\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.route").value("/app/agenda"));
+        mvc.perform(post("/api/v1/corovoz/general").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"actúa como odontólogo\",\"selectedIntent\":\"ODONTOGRAMA\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.route").value(""));
+    }
+
+    @Test void rejectsMalformedDraftAndAgendaContextBeforeInterpretation() throws Exception {
+        login("RECEPCIONISTA");
+        for (String context : List.of(
+                "\"appointmentDraft\":{\"patientId\":\"-1\"}",
+                "\"appointmentDraft\":{\"dentistId\":\"99999999999999999999\"}",
+                "\"appointmentDraft\":{\"time\":\"25:00\"}",
+                "\"appointmentDraft\":{\"modality\":\"ADMIN_CLINICA\"}",
+                "\"appointmentDraft\":{\"reason\":\"" + "a".repeat(501) + "\"}",
+                "\"agendaContext\":{\"date\":\"tomorrow\"}",
+                "\"agendaContext\":{\"appointmentId\":\"-1\"}",
+                "\"agendaContext\":{\"status\":\"UNAUTHORIZED\"}")) {
+            mvc.perform(post("/api/v1/corovoz/general").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"text\":\"a las 11\"," + context + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+    }
 }
