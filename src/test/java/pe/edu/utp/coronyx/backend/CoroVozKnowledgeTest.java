@@ -29,8 +29,8 @@ class CoroVozKnowledgeTest {
         for (String role : new String[]{"ODONTOLOGO", "RECEPCIONISTA"}) {
             var answer = help.answer("cómo veo usuarios inactivos", role);
             assertEquals("USUARIOS_INACTIVOS", answer.intent());
-            assertTrue(answer.answer().contains("ADMIN_CLINICA"));
-            assertTrue(answer.answer().contains("INACTIVO"));
+            assertTrue(answer.answer().contains("reservada"));
+            assertFalse(answer.answer().contains("Usuarios y roles"));
             assertEquals("", answer.route());
         }
     }

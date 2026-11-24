@@ -73,10 +73,23 @@ class FunctionalClosureTest {
         assertThrows(AccessDeniedException.class,()->service.updateClinicSchedule(999L,List.of(),principal)); verifyNoInteractions(clinics);
     }
     @Test void nonDentistsCannotReadTechnicalOdontogram() {
-        var service=new OdontogramService(mock(VersionOdontogramaRepository.class),mock(HallazgoOdontogramaRepository.class),mock(PatientRepository.class),mock(pe.edu.utp.coronyx.backend.service.corovoz.CoroVozAccess.class));
+        var service=new OdontogramService(mock(VersionOdontogramaRepository.class),mock(HallazgoOdontogramaRepository.class),mock(PatientRepository.class));
         for (String role:List.of("ADMIN_CLINICA","RECEPCIONISTA","PACIENTE")) {
             login(role); assertThrows(AccessDeniedException.class,()->service.getCurrentOdontogram(4L,principal));
         }
+    }
+    @Test void dentistCanOpenFirstOdontogramForPatientInActiveClinic() {
+        var patients = mock(PatientRepository.class);
+        var versions = mock(VersionOdontogramaRepository.class);
+        var service = new OdontogramService(versions, mock(HallazgoOdontogramaRepository.class), patients);
+        when(patients.findByIdAndClinicaId(patient.getId(), clinic.getId())).thenReturn(Optional.of(patient));
+        when(patients.findLockedById(patient.getId())).thenReturn(Optional.of(patient));
+        when(versions.save(any(VersionOdontograma.class))).thenAnswer(call -> call.getArgument(0));
+
+        var draft = service.getCurrentOdontogram(patient.getId(), principal);
+        assertEquals(patient.getId().toString(), draft.getPacienteId());
+        assertEquals("BORRADOR", draft.getEstado());
+        assertThrows(NoSuchElementException.class, () -> service.getCurrentOdontogram(99L, principal));
     }
     @Test void startAppointmentReturnsExistingDraftWithoutDuplicating() {
         var appts=mock(AppointmentRepository.class); var encounters=mock(AtencionClinicaRepository.class);

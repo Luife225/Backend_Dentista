@@ -82,7 +82,7 @@ class CoroVozTest {
         var answer = help.answer("cómo llenar el odontograma", "RECEPCIONISTA");
         assertEquals("", answer.route());
         assertTrue(answer.answer().contains("reservada"));
-        assertEquals("", help.answer("ver ingresos y egresos", "RECEPCIONISTA").route());
+        assertEquals("/app/caja", help.answer("abrir caja", "RECEPCIONISTA", "CAJA").route());
         assertEquals("", help.answer("abrir inventario", "ODONTOLOGO").route());
         assertEquals("/app/inventario", help.answer("quiero consultar el stock bajo de materiales", "RECEPCIONISTA").route());
     }

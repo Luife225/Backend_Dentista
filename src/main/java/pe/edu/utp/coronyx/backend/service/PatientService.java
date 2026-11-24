@@ -59,7 +59,7 @@ public class PatientService {
                 .collect(Collectors.toList());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = NoSuchElementException.class)
     public PatientDto getPatientById(Long id, UserPrincipal principal) {
         if (principal == null) {
             throw new AccessDeniedException("No se encontró una sesión activa");

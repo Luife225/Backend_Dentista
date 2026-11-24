@@ -34,9 +34,10 @@ public class CoroVozHelp {
                                 @jakarta.validation.constraints.Pattern(regexp="[1-9][0-9]{0,17}") String appointmentId,
                                 @jakarta.validation.constraints.Size(max=8) List<@jakarta.validation.constraints.Size(max=80) String> dentistSearch,
                                 @jakarta.validation.constraints.Size(max=8) List<@jakarta.validation.constraints.Size(max=80) String> patientSearch,
-                                @jakarta.validation.constraints.Pattern(regexp="[0-9]{4}-[0-9]{2}-[0-9]{2}") String selectedDate) {
+                                @jakarta.validation.constraints.Pattern(regexp="[0-9]{4}-[0-9]{2}-[0-9]{2}") String selectedDate,
+                                Boolean upcomingOnly) {
         public AgendaContext(String date, String endDate, String status, String appointmentId) {
-            this(date, endDate, status, appointmentId, List.of(), List.of(), null);
+            this(date, endDate, status, appointmentId, List.of(), List.of(), null, false);
         }
     }
     public record Answer(String intent, String answer, String route, String targetLabel, boolean understood,
@@ -78,13 +79,12 @@ public class CoroVozHelp {
             if (clinicId != null) request.put("clinicId", clinicId);
             var node = client.post("/general", request);
             Answer answer = new com.fasterxml.jackson.databind.ObjectMapper().treeToValue(node, Answer.class);
-            // Navigation is a capability too: never trust a model's route or claimed role.
-            boolean clinical = java.util.Set.of("ODONTOGRAMA", "HISTORIA", "RADIOGRAFIAS").contains(answer.intent())
-                    || answer.route() != null && (answer.route().contains("odontograma") || answer.route().contains("historia-clinica"));
-            boolean financial = "CAJA".equals(answer.intent()) || "/app/caja".equals(answer.route());
-            if (clinical && !"ODONTOLOGO".equals(role) || financial && !"ADMIN_CLINICA".equals(role))
-                return new Answer(answer.intent(), "Esta información está reservada a un rol autorizado. Puedo ayudarte con la agenda y los datos administrativos permitidos.", "", "", true);
-            return answer;
+            if (!CoroVozAccess.canNavigate(answer.intent(), answer.route(), role))
+                return new Answer(answer.intent(), "Esta función está reservada a otros roles. Puedo ayudarte con los apartados disponibles en tu sesión.", "", "", true);
+            var suggestions = answer.suggestions() == null ? List.<Suggestion>of() : answer.suggestions().stream()
+                    .filter(s -> CoroVozAccess.canUseIntent(s.intent(), role)).toList();
+            return new Answer(answer.intent(), answer.answer(), answer.route(), answer.targetLabel(),
+                    answer.understood(), List.of(), null, null, suggestions);
         } catch (ResponseStatusException e) { throw e; }
         catch (Exception e) { throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Respuesta inválida de CoroVoz", e); }
     }

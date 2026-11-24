@@ -66,7 +66,11 @@ class CoroVozPatientTest {
                     appointment("2099-05-02T15:00:00Z", "REPROGRAMADA"), appointment("2099-05-03T15:00:00Z", "CONFIRMADA")));
             var answer = service.answer("a qué hora será la próxima cita del paciente Ana Pérez", null, session);
             assertEquals("PACIENTE_DATOS", answer.intent()); assertEquals("1", answer.patientId());
-            assertTrue(answer.answer().contains("3 de mayo de 2099 a las 10:00"), answer.answer());
+            assertTrue(answer.answer().contains("2 de mayo de 2099 a las 10:00"), answer.answer());
+            var upcoming = service.answer("próximas citas de Ana Pérez", null, session);
+            assertTrue(upcoming.answer().contains("Próximas citas (3)"), upcoming.answer());
+            assertTrue(upcoming.answer().indexOf("2 de mayo") < upcoming.answer().indexOf("3 de mayo"));
+            assertFalse(upcoming.answer().contains("CANCELADA"));
             assertFalse(answer.answer().contains("DATO CLÍNICO"));
         }
     }

@@ -17,22 +17,29 @@ import static pe.edu.utp.coronyx.backend.service.corovoz.CoroVozHelp.*;
 @Service
 public class CoroVozAgendaQueries {
     private static final ZoneId ZONE = ZoneId.of("America/Lima");
-    private static final Set<String> ACTIVE = Set.of("PROGRAMADA", "CONFIRMADA");
+    private static final Set<String> ACTIVE = Set.of("PROGRAMADA", "CONFIRMADA", "REPROGRAMADA");
     private final AppointmentRepository appointments;
     public CoroVozAgendaQueries(AppointmentRepository appointments) { this.appointments = appointments; }
 
+    static boolean isUpcoming(Appointment appointment, OffsetDateTime now) {
+        return appointment.getInicioEn() != null && !appointment.getInicioEn().isBefore(now)
+                && appointment.getEstado() != null && ACTIVE.contains(appointment.getEstado());
+    }
+
     @Transactional(readOnly = true)
-    public Answer answer(JsonNode plan, AgendaContext previous, String patientId, UserPrincipal p) {
+    public Answer answer(JsonNode plan, AgendaContext previous, UserPrincipal p) {
         CoroVozAccess.requireSession(p);
         var q = plan.path("query");
         if (!q.path("clarification").asText("").isBlank())
             return new Answer("AGENDA_ACLARAR", q.path("clarification").asText(), "", "", false);
         boolean next = "next".equals(q.path("mode").asText());
+        String selection = q.path("selection").asText("");
+        boolean upcoming = next || "upcoming".equals(q.path("mode").asText())
+                || !selection.isBlank() && previous != null && Boolean.TRUE.equals(previous.upcomingOnly());
         boolean attendanceRate = "attendance_rate".equals(q.path("mode").asText());
         if (attendanceRate && !"ADMIN_CLINICA".equals(p.getRol())) {
             return new Answer("ACCESO_RESTRINGIDO", "La tasa global de inasistencias está reservada a la administración.", "", "", true);
         }
-        String selection = q.path("selection").asText("");
         boolean manage = selection.equals("manage");
         if (manage && (previous == null || previous.appointmentId() == null)) {
             return new Answer("AGENDA_ACLARAR", "Primero selecciona una cita en la agenda. Allí podrás reprogramarla o cancelarla.",
@@ -40,7 +47,7 @@ public class CoroVozAgendaQueries {
         }
         LocalDate today = LocalDate.now(ZONE);
         LocalDate date = parseDate(q.path("date").asText(null), today);
-        LocalDate end = parseDate(q.path("endDate").asText(null), next ? date.plusYears(1) : date.plusDays(1));
+        LocalDate end = parseDate(q.path("endDate").asText(null), upcoming ? date.plusYears(1) : date.plusDays(1));
         if (!end.isAfter(date) || end.isAfter(date.plusYears(1))) throw new IllegalArgumentException("El periodo de consulta debe estar entre uno y 366 días");
         String status = switch (q.path("status").asText("")) {
             case "NO_SHOW" -> "NO_ASISTIO";
@@ -60,14 +67,13 @@ public class CoroVozAgendaQueries {
         var dentistSearch = search(q.path("dentistSearch"));
         var patientSearch = search(q.path("patientSearch"));
         var filtered = records.stream().filter(a -> a.getInicioEn() != null && !a.getInicioEn().isBefore(start) && a.getInicioEn().isBefore(until))
-                .filter(a -> patientId == null || a.getPaciente() != null && patientId.equals(a.getPaciente().getId().toString()))
                 .filter(a -> dentistSearch.isEmpty() || a.getOdontologo() != null && a.getOdontologo().getUsuario() != null
                         && matches(a.getOdontologo().getUsuario().getNombres() + " " + a.getOdontologo().getUsuario().getApellidos(), dentistSearch))
                 .filter(a -> patientSearch.isEmpty() || a.getPaciente() != null
                         && matches(a.getPaciente().getNombres() + " " + a.getPaciente().getApellidos(), patientSearch))
                 .filter(a -> status.isBlank() || status.equals(a.getEstado()) || status.equals(a.getEstadoAsistencia())
                         || status.equals("NO_ASISTIO") && "NO_SHOW".equals(a.getEstadoAsistencia()))
-                .filter(a -> !next || ACTIVE.contains(a.getEstado()) && !a.getInicioEn().isBefore(now))
+                .filter(a -> !upcoming || isUpcoming(a, now))
                 .sorted(Comparator.comparing(Appointment::getInicioEn)).toList();
         if (!dentistSearch.isEmpty() && filtered.stream().map(a -> a.getOdontologo().getId()).distinct().count() > 1
                 || !patientSearch.isEmpty() && filtered.stream().map(a -> a.getPaciente().getId()).distinct().count() > 1)
@@ -86,7 +92,7 @@ public class CoroVozAgendaQueries {
                 + filtered.stream().limit(10).map(this::describe).collect(Collectors.joining("\n"))
                 + (filtered.size() > 10 ? "\nMuestro las primeras 10; abre Agenda para ver el resto." : "");
         var context = new AgendaContext(date.toString(), end.toString(), status, selected == null ? null : selected.getId().toString(), dentistSearch, patientSearch,
-                selected == null ? null : selected.getInicioEn().atZoneSameInstant(ZONE).toLocalDate().toString());
+                selected == null ? null : selected.getInicioEn().atZoneSameInstant(ZONE).toLocalDate().toString(), upcoming);
         return new Answer("AGENDA_CONSULTA", response + " Fuente: citas registradas; zona America/Lima.", "/app/agenda", selected == null ? "Ver agenda" : "Abrir cita", true,
                 List.of(), null, null, List.of(), null, context);
     }

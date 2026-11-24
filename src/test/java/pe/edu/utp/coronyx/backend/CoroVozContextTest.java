@@ -19,15 +19,13 @@ class CoroVozContextTest {
     static { CoroVozPythonTestServer.ensureStarted(); }
     final PatientService patients = mock(PatientService.class);
     final AppointmentRepository appointments = mock(AppointmentRepository.class);
-    final AtencionClinicaRepository encounters = mock(AtencionClinicaRepository.class);
     final ClinicUserRepository professionals = mock(ClinicUserRepository.class);
     final PatientRepository patientRecords = mock(PatientRepository.class);
-    final CoroVozAccess access = new CoroVozAccess(appointments, encounters);
     final CoroVozAgendaQueries agenda = new CoroVozAgendaQueries(appointments);
     final PythonCoroVozClient python = new PythonCoroVozClient();
     final CoroVozPatientQueries queries = new CoroVozPatientQueries(patients, appointments, python);
     final CoroVozAnalytics analytics = new CoroVozAnalytics(patientRecords);
-    CoroVozContextTest() { queries.configure(access, agenda, analytics, professionals); }
+    CoroVozContextTest() { queries.configure(mock(CoroVozModuleQueries.class), agenda, analytics, professionals); }
 
     UserPrincipal session(String role) {
         var p = mock(UserPrincipal.class);
@@ -50,14 +48,16 @@ class CoroVozContextTest {
         a.setOdontologo(doctor(9L, 8L, "Carlos")); return a;
     }
 
-    @Test void doctorCannotReadOrDiscoverUnrelatedPatientEvenWithForgedSelection() {
+    @Test void dentistCanDiscoverAndReadClinicPatientWithoutPastCareWhileForeignSelectionsStayHidden() {
         var p = session("ODONTOLOGO"); var patient = patient(1);
         when(patients.getAllPatients(p)).thenReturn(List.of(patient));
         when(patients.getPatientById(1L, p)).thenReturn(patient);
-        assertTrue(queries.answer("teléfono de Ana Pérez", null, p).patients().isEmpty());
-        assertThrows(AccessDeniedException.class, () -> queries.answer("y su teléfono", "1", p, true));
-        when(appointments.existsByPacienteIdAndClinicaIdAndOdontologoId(1L, 8L, 9L)).thenReturn(true);
+        assertEquals("1", queries.suggestName("Ana Pérez", p).patients().getFirst().id());
+        assertTrue(queries.answer("teléfono de Ana Pérez", null, p).answer().contains("5550000"));
         assertTrue(queries.answer("y su teléfono", "1", p, true).answer().contains("5550000"));
+        when(patients.getPatientById(99L, p)).thenThrow(new NoSuchElementException());
+        assertNull(queries.answer("y su teléfono", "99", p, true).patientId());
+        verifyNoInteractions(appointments);
     }
 
     @Test void forgedPatientInDraftIsRevalidatedAgainstClinic() {
@@ -100,7 +100,7 @@ class CoroVozContextTest {
         assertTrue(queries.answer("Muéstrame las inasistencias", null, p).answer().contains("09:00"));
         clearInvocations(appointments);
         var ambiguous = new ObjectMapper().readTree("{\"query\":{\"clarification\":\"Indica una fecha válida\"}}");
-        assertEquals("AGENDA_ACLARAR", agenda.answer(ambiguous, null, null, p).intent());
+        assertEquals("AGENDA_ACLARAR", agenda.answer(ambiguous, null, p).intent());
         verifyNoInteractions(appointments);
     }
 
