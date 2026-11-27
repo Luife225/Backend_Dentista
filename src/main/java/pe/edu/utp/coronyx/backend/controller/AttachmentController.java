@@ -10,6 +10,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import pe.edu.utp.coronyx.backend.dto.AttachmentMlDtos.MlManualFindingRequestDto;
 import pe.edu.utp.coronyx.backend.dto.AttachmentMlDtos.MlReviewRequestDto;
 import pe.edu.utp.coronyx.backend.dto.AttachmentResponseDto;
 import pe.edu.utp.coronyx.backend.dto.UpdateVisibilityRequestDto;
@@ -181,6 +182,33 @@ public class AttachmentController {
             @AuthenticationPrincipal UserPrincipal principal) {
 
         AttachmentResponseDto dto = attachmentService.reviewRadiographMl(id, request, principal);
+        return ResponseEntity.ok(dto);
+    }
+
+    /**
+     * Registra un hallazgo clínico manual (falso negativo no detectado por el modelo ML)
+     * dibujado por el odontólogo directamente sobre la radiografía.
+     */
+    @PostMapping({"/{id}/manual-finding", "/{id}/hallazgo-manual"})
+    public ResponseEntity<AttachmentResponseDto> addManualFinding(
+            @PathVariable("id") Long id,
+            @RequestBody MlManualFindingRequestDto request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+
+        AttachmentResponseDto dto = attachmentService.addManualFinding(id, request, principal);
+        return ResponseEntity.status(HttpStatus.CREATED).body(dto);
+    }
+
+    /**
+     * Elimina un hallazgo manual creado por el odontólogo.
+     */
+    @DeleteMapping({"/{id}/manual-finding/{findingId}", "/{id}/hallazgo-manual/{findingId}"})
+    public ResponseEntity<AttachmentResponseDto> deleteManualFinding(
+            @PathVariable("id") Long id,
+            @PathVariable("findingId") String findingId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+
+        AttachmentResponseDto dto = attachmentService.deleteManualFinding(id, findingId, principal);
         return ResponseEntity.ok(dto);
     }
 }

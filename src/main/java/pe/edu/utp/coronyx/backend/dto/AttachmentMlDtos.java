@@ -66,17 +66,27 @@ public final class AttachmentMlDtos {
         private String correctedClassName;
         private MlBboxDto correctedBboxPixels;
         private String clinicalNote;
+        private String toothFdi;
+        private String toothFace;
 
         public MlFindingReviewItemDto() {
         }
 
         public MlFindingReviewItemDto(String findingId, String decision, String correctedClassName,
                                       MlBboxDto correctedBboxPixels, String clinicalNote) {
+            this(findingId, decision, correctedClassName, correctedBboxPixels, clinicalNote, null, null);
+        }
+
+        public MlFindingReviewItemDto(String findingId, String decision, String correctedClassName,
+                                      MlBboxDto correctedBboxPixels, String clinicalNote,
+                                      String toothFdi, String toothFace) {
             this.findingId = findingId;
             this.decision = decision;
             this.correctedClassName = correctedClassName;
             this.correctedBboxPixels = correctedBboxPixels;
             this.clinicalNote = clinicalNote;
+            this.toothFdi = toothFdi;
+            this.toothFace = toothFace;
         }
 
         public String getFindingId() {
@@ -118,6 +128,22 @@ public final class AttachmentMlDtos {
         public void setClinicalNote(String clinicalNote) {
             this.clinicalNote = clinicalNote;
         }
+
+        public String getToothFdi() {
+            return toothFdi;
+        }
+
+        public void setToothFdi(String toothFdi) {
+            this.toothFdi = toothFdi;
+        }
+
+        public String getToothFace() {
+            return toothFace;
+        }
+
+        public void setToothFace(String toothFace) {
+            this.toothFace = toothFace;
+        }
     }
 
     /**
@@ -131,6 +157,8 @@ public final class AttachmentMlDtos {
         private String correctedClassName;
         private MlBboxDto correctedBboxPixels;
         private String clinicalNote;
+        private String toothFdi;
+        private String toothFace;
         private List<MlFindingReviewItemDto> reviews;
         private String overallDecision;
         private String overallClinicalNote;
@@ -200,6 +228,77 @@ public final class AttachmentMlDtos {
 
         public void setOverallClinicalNote(String overallClinicalNote) {
             this.overallClinicalNote = overallClinicalNote;
+        }
+
+        public String getToothFdi() {
+            return toothFdi;
+        }
+
+        public void setToothFdi(String toothFdi) {
+            this.toothFdi = toothFdi;
+        }
+
+        public String getToothFace() {
+            return toothFace;
+        }
+
+        public void setToothFace(String toothFace) {
+            this.toothFace = toothFace;
+        }
+    }
+
+    /**
+     * Solicitud para registrar manualmente un hallazgo clínico (falso negativo del modelo ML)
+     * dibujado por el odontólogo directamente sobre la radiografía.
+     */
+    public static class MlManualFindingRequestDto {
+        private String className;
+        private MlBboxDto bboxPixels;
+        private String toothFdi;
+        private String toothFace;
+        private String clinicalNote;
+
+        public MlManualFindingRequestDto() {
+        }
+
+        public String getClassName() {
+            return className;
+        }
+
+        public void setClassName(String className) {
+            this.className = className;
+        }
+
+        public MlBboxDto getBboxPixels() {
+            return bboxPixels;
+        }
+
+        public void setBboxPixels(MlBboxDto bboxPixels) {
+            this.bboxPixels = bboxPixels;
+        }
+
+        public String getToothFdi() {
+            return toothFdi;
+        }
+
+        public void setToothFdi(String toothFdi) {
+            this.toothFdi = toothFdi;
+        }
+
+        public String getToothFace() {
+            return toothFace;
+        }
+
+        public void setToothFace(String toothFace) {
+            this.toothFace = toothFace;
+        }
+
+        public String getClinicalNote() {
+            return clinicalNote;
+        }
+
+        public void setClinicalNote(String clinicalNote) {
+            this.clinicalNote = clinicalNote;
         }
     }
 }
