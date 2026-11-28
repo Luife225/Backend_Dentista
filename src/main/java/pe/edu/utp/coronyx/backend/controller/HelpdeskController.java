@@ -31,6 +31,37 @@ public class HelpdeskController {
         this.jdbcTemplate = jdbcTemplate;
         initFallbackCatalog();
         initFallbackTickets();
+        syncFriendlyCatalogTextsInDb();
+    }
+
+    private void syncFriendlyCatalogTextsInDb() {
+        if (jdbcTemplate == null) return;
+        try {
+            jdbcTemplate.update("""
+                UPDATE catalogo_incidencia
+                SET descripcion = 'Problemas para conectarse a la videollamada, o fallas de audio y cámara durante la teleconsulta en vivo.'
+                WHERE id = 'INC-PAC-004'
+            """);
+            jdbcTemplate.update("""
+                UPDATE catalogo_incidencia
+                SET titulo = 'No se puede subir radiografía panorámica de gran tamaño (> 25 MB)',
+                    descripcion = 'El archivo de imagen radiográfica supera el límite estándar permitido en el sistema.'
+                WHERE id = 'INC-ODO-002'
+            """);
+            jdbcTemplate.update("""
+                UPDATE catalogo_incidencia
+                SET descripcion = 'Alta de cuenta, asignación de sede y permisos de acceso para personal odontológico nuevo.'
+                WHERE id = 'INC-ADM-003'
+            """);
+            jdbcTemplate.update("""
+                UPDATE catalogo_incidencia
+                SET titulo = 'Interrupción del servicio o lentitud crítica en el sistema clínico',
+                    descripcion = 'Indisponibilidad temporal o lentitud generalizada en la carga de expedientes y citas de la sede.',
+                    accion_label = '🖥️ Monitoreo de Plataforma'
+                WHERE id = 'INC-TI-001'
+            """);
+        } catch (Exception ignored) {
+        }
     }
 
     private void initFallbackCatalog() {
@@ -38,13 +69,13 @@ public class HelpdeskController {
         catalog.add(new HelpdeskCatalogDto("INC-PAC-001", "PACIENTE", "Reprogramación de cita odontológica por imprevisto (con 24 horas de anticipación)", "El paciente solicita cambiar la fecha u hora de su cita programada dentro del plazo de 24 horas previas al turno.", "Asistencia", 3, 2, "ALTO", "RECEPCIONISTA", 20, "/app/agenda", "📅 Ir a Cita en Agenda"));
         catalog.add(new HelpdeskCatalogDto("INC-PAC-002", "PACIENTE", "Corrección de DNI o Nombre por error de digitación en admisión", "El paciente detecta que sus datos de identidad fueron mal ingresados.", "Asistencia", 2, 2, "MEDIO", "ADMIN_CLINICA", 60, "/app/pacientes", "👤 Ir a Ficha de Paciente"));
         catalog.add(new HelpdeskCatalogDto("INC-PAC-003", "PACIENTE", "Radiografía o receta médica no visible en portal del paciente", "El paciente tuvo consulta pero los archivos adjuntos permanecen ocultos.", "Incidencia", 2, 2, "MEDIO", "ODONTOLOGO", 30, "/app/pacientes", "📁 Ir a Archivos de Paciente"));
-        catalog.add(new HelpdeskCatalogDto("INC-PAC-004", "PACIENTE", "Falla de conexión, video o audio en sala de Teleodontología", "No se establece enlace WebRTC o token Jitsi en sesión en vivo.", "Incidencia", 3, 3, "CRITICO", "SOPORTE_TECNICO", 10, "/app/teleodontologia", "📹 Ir a Sala Virtual"));
+        catalog.add(new HelpdeskCatalogDto("INC-PAC-004", "PACIENTE", "Falla de conexión, video o audio en sala de Teleodontología", "Problemas para conectarse a la videollamada, o fallas de audio y cámara durante la teleconsulta en vivo.", "Incidencia", 3, 3, "CRITICO", "SOPORTE_TECNICO", 10, "/app/teleodontologia", "📹 Ir a Sala Virtual"));
         catalog.add(new HelpdeskCatalogDto("INC-PAC-005", "PACIENTE", "Bloqueo de cuenta o error de contraseña al ingresar al Portal del Paciente", "El paciente no puede acceder a su portal personal por bloqueo de credenciales y requiere restablecimiento de acceso.", "Acceso", 2, 2, "MEDIO", "ADMIN_CLINICA", 30, "/app/consultorio", "🔑 Restablecer Acceso"));
         catalog.add(new HelpdeskCatalogDto("INC-PAC-006", "PACIENTE", "Omisión o registro incorrecto de alergia a medicamentos en la Historia Clínica", "El paciente detecta que su alergia medicamentosa o antecedente médico crítico no figura en su ficha clínica.", "Incidencia", 3, 2, "ALTO", "ODONTOLOGO", 20, "/app/pacientes", "🦷 Actualizar Alergia en Ficha"));
 
         // ── 2. ODONTOLOGO (4 ítems)
         catalog.add(new HelpdeskCatalogDto("INC-ODO-001", "ODONTOLOGO", "Reasignación urgente de Sillón dental por retraso en cirugía previa", "Procedimiento quirúrgico se extiende y siguiente paciente está en sala.", "Incidencia", 2, 3, "ALTO", "RECEPCIONISTA", 15, "/app/agenda", "📅 Reubicar Sillón en Agenda"));
-        catalog.add(new HelpdeskCatalogDto("INC-ODO-002", "ODONTOLOGO", "Error 413 al cargar archivo binario pesado de radiografía (> 25MB)", "La imagen panorámica supera el umbral estándar del servidor.", "Incidencia", 2, 2, "MEDIO", "SOPORTE_TECNICO", 30, "/app/pacientes", "📁 Subida Manual"));
+        catalog.add(new HelpdeskCatalogDto("INC-ODO-002", "ODONTOLOGO", "No se puede subir radiografía panorámica de gran tamaño (> 25 MB)", "El archivo de imagen radiográfica supera el límite estándar permitido en el sistema.", "Incidencia", 2, 2, "MEDIO", "SOPORTE_TECNICO", 30, "/app/pacientes", "📁 Subida Manual"));
         catalog.add(new HelpdeskCatalogDto("INC-ODO-003", "ODONTOLOGO", "Solicitud de adenda médica en historia clínica cerrada por auditoría", "Necesidad de incorporar observación diagnóstica complementaria.", "Asistencia", 1, 2, "BAJO", "ADMIN_CLINICA", 120, "/app/pacientes", "🦷 Ver Historia Clínica"));
         catalog.add(new HelpdeskCatalogDto("INC-ODO-004", "ODONTOLOGO", "Capacitación técnica en llenado de historia clínica y odontograma digital", "Inducción para nuevos especialistas en el software odontológico.", "Información", 2, 1, "BAJO", "SOPORTE_TECNICO", 120, "/app/pacientes", "🦷 Ver Odontograma"));
 
@@ -54,10 +85,10 @@ public class HelpdeskController {
 
         // ── 4. ADMIN_CLINICA (2 ítems)
         catalog.add(new HelpdeskCatalogDto("INC-ADM-001", "ADMIN_CLINICA", "Bloqueo urgente de credenciales por desvinculación laboral de personal", "Cese de contrato con acceso activo a historias clínicas.", "Incidencia", 1, 3, "ALTO", "ADMIN_CLINICA", 15, "/app/consultorio", "👥 Desactivar Credenciales"));
-        catalog.add(new HelpdeskCatalogDto("INC-ADM-003", "ADMIN_CLINICA", "Solicitud de creación de credenciales de acceso para nueva odontóloga especialista", "Alta de cuenta y perfil RBAC para personal odontológico nuevo.", "Acceso", 2, 2, "MEDIO", "ADMIN_CLINICA", 60, "/app/consultorio", "👥 Crear Usuario"));
+        catalog.add(new HelpdeskCatalogDto("INC-ADM-003", "ADMIN_CLINICA", "Solicitud de creación de credenciales de acceso para nueva odontóloga especialista", "Alta de cuenta, asignación de sede y permisos de acceso para personal odontológico nuevo.", "Acceso", 2, 2, "MEDIO", "ADMIN_CLINICA", 60, "/app/consultorio", "👥 Crear Usuario"));
 
         // ── 5. SOPORTE_TECNICO / SUPER_ADMIN (1 ítem)
-        catalog.add(new HelpdeskCatalogDto("INC-TI-001", "SUPER_ADMIN", "Caída de base de datos o error 500 en microservicios de Railway Cloud", "Indisponibilidad del backend o lentitud crítica en consultas de facturación.", "Incidencia", 1, 3, "CRITICO", "SOPORTE_TECNICO", 10, "/app/super-admin", "🖥️ Monitoreo Railway"));
+        catalog.add(new HelpdeskCatalogDto("INC-TI-001", "SUPER_ADMIN", "Interrupción del servicio o lentitud crítica en el sistema clínico", "Indisponibilidad temporal o lentitud generalizada en la carga de expedientes y citas de la sede.", "Incidencia", 1, 3, "CRITICO", "SOPORTE_TECNICO", 10, "/app/super-admin", "🖥️ Monitoreo de Plataforma"));
 
         // ── 6. CASO GENERAL / OTROS (1 ítem transversal)
         catalog.add(new HelpdeskCatalogDto("INC-GEN-099", "TODOS", "Otros requerimientos o fallas no contempladas en el catálogo (Con Captura)", "Caja de texto libre para detallar el problema y adjuntar captura de evidencia.", "Asistencia", 2, 2, "MEDIO", "ADMIN_CLINICA", 60, null, "📋 Triaje Administrativo"));
@@ -276,9 +307,11 @@ public class HelpdeskController {
         if (dto.catalogoId() != null && !dto.catalogoId().isBlank()) {
             for (HelpdeskCatalogDto c : catalog) {
                 if (c.id().equalsIgnoreCase(dto.catalogoId())) {
-                    imp = c.impacto();
-                    prob = c.probabilidad();
-                    prioridad = c.prioridad();
+                    if (!"INC-GEN-099".equalsIgnoreCase(c.id())) {
+                        imp = c.impacto();
+                        prob = c.probabilidad();
+                        prioridad = c.prioridad();
+                    }
                     sla = c.slaMinutos();
                     respRol = c.responsableRol();
                     respNombre = switch (respRol) {
@@ -297,17 +330,42 @@ public class HelpdeskController {
         if (prioridad == null || prioridad.isBlank()) {
             prioridad = calculatePriority(imp, prob);
         }
+        prioridad = prioridad.trim().toUpperCase().replace("Í", "I");
 
         String nowStr = LocalDateTime.now().format(FORMATTER);
 
         Long safeSolicitanteId = dto.solicitanteId();
-        if (safeSolicitanteId == null && dto.solicitante() != null && jdbcTemplate != null) {
+        if (jdbcTemplate != null) {
+            if (safeSolicitanteId != null) {
+                try {
+                    Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM usuario WHERE id = ?", Integer.class, safeSolicitanteId);
+                    if (count == null || count == 0) {
+                        safeSolicitanteId = null;
+                    }
+                } catch (Exception ignored) {
+                    safeSolicitanteId = null;
+                }
+            }
+            if (safeSolicitanteId == null && dto.solicitante() != null) {
+                try {
+                    safeSolicitanteId = jdbcTemplate.queryForObject(
+                            "SELECT id FROM usuario WHERE LOWER(correo) = LOWER(?) OR LOWER(TRIM(CONCAT(nombres, ' ', apellidos))) = LOWER(TRIM(?)) LIMIT 1",
+                            Long.class, dto.solicitante().trim(), dto.solicitante().trim()
+                    );
+                } catch (Exception ignored) {}
+            }
+        }
+
+        Long safeResponsableId = dto.responsableId();
+        if (jdbcTemplate != null && safeResponsableId != null) {
             try {
-                safeSolicitanteId = jdbcTemplate.queryForObject(
-                        "SELECT id FROM usuario WHERE LOWER(email) = LOWER(?) OR LOWER(CONCAT(nombres, ' ', apellidos)) = LOWER(?) LIMIT 1",
-                        Long.class, dto.solicitante().trim(), dto.solicitante().trim()
-                );
-            } catch (Exception ignored) {}
+                Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM usuario WHERE id = ?", Integer.class, safeResponsableId);
+                if (count == null || count == 0) {
+                    safeResponsableId = null;
+                }
+            } catch (Exception ignored) {
+                safeResponsableId = null;
+            }
         }
 
         HelpdeskTicketDto created = new HelpdeskTicketDto(
@@ -319,7 +377,7 @@ public class HelpdeskController {
                 safeSolicitanteId,
                 respNombre != null ? respNombre : "Admin Clínica",
                 respRol != null ? respRol : "ADMIN_CLINICA",
-                dto.responsableId(),
+                safeResponsableId,
                 prob,
                 imp,
                 prioridad,
@@ -341,6 +399,17 @@ public class HelpdeskController {
         // 1. Guardar formalmente en PostgreSQL (usando INT autoincremental y tablas normalizadas 3FN)
         if (jdbcTemplate != null) {
             try {
+                // Sincronizar la secuencia de mesa_ayuda_ticket(id) por si hubo inserciones manuales en migraciones (V25)
+                try {
+                    jdbcTemplate.execute("""
+                        SELECT setval(
+                            pg_get_serial_sequence('mesa_ayuda_ticket', 'id'),
+                            COALESCE((SELECT MAX(id) FROM mesa_ayuda_ticket), 1),
+                            (SELECT COUNT(*) > 0 FROM mesa_ayuda_ticket)
+                        )
+                    """);
+                } catch (Exception ignored) {}
+
                 // Validar llaves foráneas para evitar violación de restricciones referenciales
                 Long safeClinicaId = null;
                 try {
@@ -377,15 +446,21 @@ public class HelpdeskController {
                     } catch (Exception ignored) {}
                 }
 
+                int explicitTicketId = parseTicketId(newId);
+                if (explicitTicketId <= 0) {
+                    Integer maxDbId = jdbcTemplate.queryForObject("SELECT COALESCE(MAX(id), 0) FROM mesa_ayuda_ticket", Integer.class);
+                    explicitTicketId = (maxDbId != null ? maxDbId : 0) + 1;
+                }
+
                 String sql = """
                     INSERT INTO mesa_ayuda_ticket (
-                        clinica_id, catalogo_id, solicitud, solicitante_nombre, solicitante_rol, solicitante_id,
+                        id, clinica_id, catalogo_id, solicitud, solicitante_nombre, solicitante_rol, solicitante_id,
                         responsable_nombre, responsable_rol, responsable_id, probabilidad, impacto, prioridad,
                         estado, tiempo_transcurrido, evidencia,
                         fecha_registro, descripcion_detallada, archivo_adjunto_url,
                         cita_id, paciente_id
                     ) VALUES (
-                        ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?,
                         'PENDIENTE', '1 min', NULL,
                         CURRENT_TIMESTAMP, ?, ?,
@@ -393,6 +468,7 @@ public class HelpdeskController {
                     ) RETURNING id
                 """;
                 Integer generatedId = jdbcTemplate.queryForObject(sql, Integer.class,
+                        explicitTicketId,
                         safeClinicaId,
                         safeCatalogoId,
                         created.solicitud(),
@@ -401,7 +477,7 @@ public class HelpdeskController {
                         safeSolicitanteId,
                         created.responsable(),
                         created.responsableRol(),
-                        created.responsableId(),
+                        safeResponsableId,
                         prob,
                         imp,
                         prioridad,
@@ -562,13 +638,25 @@ public class HelpdeskController {
                 safeResponsableId = Long.parseLong(payload.get("usuarioId").trim());
             } catch (Exception ignored) {}
         }
-        if (safeResponsableId == null && jdbcTemplate != null && usuario != null) {
-            try {
-                safeResponsableId = jdbcTemplate.queryForObject(
-                        "SELECT id FROM usuario WHERE LOWER(email) = LOWER(?) OR LOWER(CONCAT(nombres, ' ', apellidos)) = LOWER(?) LIMIT 1",
-                        Long.class, usuario.trim(), usuario.trim()
-                );
-            } catch (Exception ignored) {}
+        if (jdbcTemplate != null) {
+            if (safeResponsableId != null) {
+                try {
+                    Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM usuario WHERE id = ?", Integer.class, safeResponsableId);
+                    if (count == null || count == 0) {
+                        safeResponsableId = null;
+                    }
+                } catch (Exception ignored) {
+                    safeResponsableId = null;
+                }
+            }
+            if (safeResponsableId == null && usuario != null) {
+                try {
+                    safeResponsableId = jdbcTemplate.queryForObject(
+                            "SELECT id FROM usuario WHERE LOWER(correo) = LOWER(?) OR LOWER(TRIM(CONCAT(nombres, ' ', apellidos))) = LOWER(TRIM(?)) LIMIT 1",
+                            Long.class, usuario.trim(), usuario.trim()
+                    );
+                } catch (Exception ignored) {}
+            }
         }
 
         // 1. Actualizar en memoria
