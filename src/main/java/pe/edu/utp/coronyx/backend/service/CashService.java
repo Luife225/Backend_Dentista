@@ -38,6 +38,11 @@ public class CashService {
         UserPrincipal p=principal();
         return charges.findByClinicaIdOrderByFechaCreacionDesc(p.getClinicaId()).stream().map(this::response).toList();
     }
+    @Transactional(readOnly = true)
+    public List<ChargeResponse> recentCharges() {
+        return charges.findTop5ByClinicaIdOrderByFechaCreacionDescIdDesc(principal().getClinicaId())
+                .stream().map(this::response).toList();
+    }
     public ChargeResponse create(ChargeRequest dto) {
         UserPrincipal p=principal();
         // El bloqueo del paciente serializa también reintentos de creación para ese paciente.

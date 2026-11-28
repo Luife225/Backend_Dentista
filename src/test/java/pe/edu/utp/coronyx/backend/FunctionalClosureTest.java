@@ -78,6 +78,19 @@ class FunctionalClosureTest {
             login(role); assertThrows(AccessDeniedException.class,()->service.getCurrentOdontogram(4L,principal));
         }
     }
+    @Test void dentistCanOpenFirstOdontogramForPatientInActiveClinic() {
+        var patients = mock(PatientRepository.class);
+        var versions = mock(VersionOdontogramaRepository.class);
+        var service = new OdontogramService(versions, mock(HallazgoOdontogramaRepository.class), patients);
+        when(patients.findByIdAndClinicaId(patient.getId(), clinic.getId())).thenReturn(Optional.of(patient));
+        when(patients.findLockedById(patient.getId())).thenReturn(Optional.of(patient));
+        when(versions.save(any(VersionOdontograma.class))).thenAnswer(call -> call.getArgument(0));
+
+        var draft = service.getCurrentOdontogram(patient.getId(), principal);
+        assertEquals(patient.getId().toString(), draft.getPacienteId());
+        assertEquals("BORRADOR", draft.getEstado());
+        assertThrows(NoSuchElementException.class, () -> service.getCurrentOdontogram(99L, principal));
+    }
     @Test void startAppointmentReturnsExistingDraftWithoutDuplicating() {
         var appts=mock(AppointmentRepository.class); var encounters=mock(AtencionClinicaRepository.class);
         Appointment a=appointment("EN_ATENCION"); when(appts.findLockedByIdAndClinicaId(5L,1L)).thenReturn(Optional.of(a));
