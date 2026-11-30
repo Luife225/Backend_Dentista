@@ -60,7 +60,7 @@ Contratos que deben preservarse en cualquier corrección:
 
 ## 4. Evidencia disponible y límites
 
-Evidencia del último cierre: `Cierre_Funcional_CORONYX_2026-10-18/EVIDENCIA_VALIDACION.json`, relativa al workspace. Contiene hashes de los archivos de aquel corte y capturas con datos ficticios.
+Evidencia del último cierre: `Documentacion_CORONYX/Cierre_Funcional_CORONYX_2026-10-18/EVIDENCIA_VALIDACION.json`, relativa al workspace. Contiene hashes de los archivos de aquel corte y capturas con datos ficticios.
 
 Resultados registrados de esa ejecución: **91 pruebas backend**, **10 frontend**, comprobación de TypeScript, build frontend y empaquetado backend aprobados. También se probaron en navegador Caja, Inventario y reserva → atención → autoguardado → firma, con recarga y base aislada.
 
@@ -94,7 +94,7 @@ Aplicar el plan de la sección 6. Empezar por documentación externa a los dos r
 
 ### T2 — Validar los flujos de los cuatro roles y corregir fallos reales
 
-Usar cuentas y datos ficticios en una base aislada. Leer `Planificacion_CORONYX/CASOS_VALIDACION_ROLES.csv`, `CONTROLES_OBLIGATORIOS.csv` y `ACEPTACION_VISTAS.csv` (o sus destinos registrados tras T1). Crear una campaña nueva, sin copiar los aprobados antiguos. Cada caso debe identificar rol, pasos, resultado esperado/observado, entorno, evidencia y estado APROBADO/FALLIDO/BLOQUEADO/NO_EJECUTADO.
+Usar cuentas y datos ficticios en una base aislada. Leer `Documentacion_CORONYX/Planificacion_CORONYX/CASOS_VALIDACION_ROLES.csv`, `CONTROLES_OBLIGATORIOS.csv` y `ACEPTACION_VISTAS.csv` (o sus destinos registrados tras T1). Crear una campaña nueva, sin copiar los aprobados antiguos. Cada caso debe identificar rol, pasos, resultado esperado/observado, entorno, evidencia y estado APROBADO/FALLIDO/BLOQUEADO/NO_EJECUTADO.
 
 Cubrir también clínica ajena, paciente ajeno, URL directa, sesión revocada, caída de API, recarga y acceso desde otra sesión. Probar agenda con reserva simultánea, reprogramación, ausencias y estados terminales; atención con autoguardado, conflicto de revisión, firma y corrección; archivos clínicos/administrativos con publicación, revocación y descarga. Corregir verticalmente cada fallo y repetir sus regresiones.
 
@@ -132,16 +132,16 @@ Separar backend y frontend. Revisar todos los archivos nuevos y el diff de lo qu
 
 **Entrega:** lista de archivos propuestos/excluidos, pruebas ejecutadas y mensajes de commit. Este traspaso solicita preparación local; hacer commit, push, merge o despliegue cuando el responsable lo indique. No usar force push, reescribir historial ni inicializar Git en la carpeta superior para publicar todo junto.
 
-## 6. Plan concreto de organización
+## 6. Organización documental aplicada el 23/10/2026
 
-El objetivo es facilitar la navegación, no eliminar documentación necesaria. Propuesta para la raíz:
+El objetivo es facilitar la navegación, conservando la documentación necesaria. Estructura actual de la raíz:
 
 ```text
 CoronyxProyecto/
   Backend_Dentista/          # Repositorio backend; conserva su .git y docs técnicos
   Frontend_Dentista/         # Repositorio frontend; conserva su .git y docs técnicos
   ML_Laboratorio/            # Trabajo separado de otros compañeros
-  Documentacion_CORONYX/     # Agrupa los siete directorios documentales listados abajo
+  Documentacion_CORONYX/     # Agrupa ocho directorios documentales, incluida la auditoría del 23/10
   tmp/                      # Trabajo temporal local; revisar antes de eliminar
   .vscode/                  # Preferencias del workspace; conservar
   ROADMAP.md                # Entrada breve que apunta al alcance vigente
@@ -149,23 +149,24 @@ CoronyxProyecto/
   Coronyx_API_Collection.postman_collection.json
 ```
 
-Mantener los nombres originales de estos siete directorios, agrupándolos bajo `Documentacion_CORONYX/`:
+Se mantuvieron los nombres originales de estos ocho directorios, agrupados bajo `Documentacion_CORONYX/`:
 
-- `Auditoria_CORONYX_2026-10-17/`.
-- `Auditoria_CORONYX_2026-10-18/`.
-- `Cierre_Funcional_CORONYX_2026-10-18/`.
-- `Entregables_Avance_2/`.
-- `Entregables_Presentacion_Avance_2/`.
-- `Entregables_Sprints_Corregidos/`.
-- `Planificacion_CORONYX/`.
+- `Documentacion_CORONYX/Auditoria_CORONYX_2026-10-17/`.
+- `Documentacion_CORONYX/Auditoria_CORONYX_2026-10-18/`.
+- `Documentacion_CORONYX/Auditoria_CORONYX_2026-10-23/`.
+- `Documentacion_CORONYX/Cierre_Funcional_CORONYX_2026-10-18/`.
+- `Documentacion_CORONYX/Entregables_Avance_2/`.
+- `Documentacion_CORONYX/Entregables_Presentacion_Avance_2/`.
+- `Documentacion_CORONYX/Entregables_Sprints_Corregidos/`.
+- `Documentacion_CORONYX/Planificacion_CORONYX/`.
 
-**Este movimiento está propuesto; no se realizó al crear esta guía.** Antes de ejecutarlo, buscar referencias a las rutas antiguas en documentación, scripts, enlaces absolutos y `ML_Laboratorio/README.md`. Registrar rutas originales/destino y hashes de archivos. Usar copia verificada seguida de traslado reversible, sin borrar originales hasta comprobar el resultado y sin sobrescribir destinos existentes. Actualizar enlaces activos; para evidencias históricas con rutas antiguas, conservar su contenido y registrar el mapa de localización actual en un índice.
+**Organización ejecutada con autorización del usuario el 23/10/2026.** Se conservaron los 140 archivos mediante respaldo comprobado y traslado verificado por SHA-256. El registro está en `Documentacion_CORONYX/ORGANIZACION_2026-10-23.json`; el respaldo previo, en `tmp/respaldo_organizacion_2026-10-23/`. Se actualizaron enlaces activos y cinco scripts de apoyo. Para evidencias históricas con rutas antiguas, consultar el mapa de localización de `Documentacion_CORONYX/README.md`. No se movieron los repositorios, sus archivos ejecutables, ML, almacenamiento ni bases habituales. No se eliminaron carpetas ni se sobrescribieron destinos existentes.
 
 Los `docs/` dentro de cada repositorio permanecen allí. La colección Postman raíz se conserva inicialmente: comparar con `Backend_Dentista/postman` y `docs/postman` antes de decidir si es un duplicado. No borrar un archivo solo por compartir nombre o apariencia.
 
 `Frontend_Dentista/node_modules/`, `dist/` y `Backend_Dentista/target/` son salidas regenerables e ignoradas por Git. No impiden publicar el código y no es necesario borrarlas para ordenar. `target/closure-*` y `target/preview-*` contienen bases temporales: comprobar que sus procesos estén detenidos y guardar la evidencia necesaria antes de cualquier eliminación. No confundirlos con bases o almacenamiento reales.
 
-`tmp/` contiene material de elaboración y adjuntos de demostración. Revisar referencias y conservar lo usado por scripts/entregables; solo eliminar archivos concretos cuya regeneración y falta de uso estén demostradas. Mantener datos privados, dumps y adjuntos fuera de commits. No copiar `Planificacion_CORONYX/Privado_Presentacion` a un repositorio público.
+`tmp/` contiene material de elaboración y adjuntos de demostración. Revisar referencias y conservar lo usado por scripts/entregables; solo eliminar archivos concretos cuya regeneración y falta de uso estén demostradas. Mantener datos privados, dumps y adjuntos fuera de commits. No copiar `Documentacion_CORONYX/Planificacion_CORONYX/Privado_Presentacion` a un repositorio público.
 
 Una página que parezca duplicada en `src/` requiere comprobar imports, rutas y uso antes de proponer su retiro; revisar además build y flujos afectados. No tocar archivos de voz/ML o Superadministrador durante la limpieza documental. La carpeta `.git` y los archivos de dependencias, configuración, migración y tests no son basura.
 

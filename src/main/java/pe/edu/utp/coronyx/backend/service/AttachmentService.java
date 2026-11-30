@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import pe.edu.utp.coronyx.backend.dto.AttachmentMlDtos.MlBboxDto;
 import pe.edu.utp.coronyx.backend.dto.AttachmentMlDtos.MlFindingReviewItemDto;
+import pe.edu.utp.coronyx.backend.dto.AttachmentMlDtos.MlManualFindingRequestDto;
 import pe.edu.utp.coronyx.backend.dto.AttachmentMlDtos.MlReviewRequestDto;
 import pe.edu.utp.coronyx.backend.dto.AttachmentResponseDto;
 import pe.edu.utp.coronyx.backend.model.*;
@@ -545,7 +546,9 @@ public class AttachmentService {
                     request.getDecision(),
                     request.getCorrectedClassName(),
                     request.getCorrectedBboxPixels(),
-                    request.getClinicalNote()
+                    request.getClinicalNote(),
+                    request.getToothFdi(),
+                    request.getToothFace()
             ));
         }
 
@@ -641,6 +644,16 @@ public class AttachmentService {
             targetFinding.put("reviewStatus", decision);
             targetFinding.put("clinical_note", reviewItem.getClinicalNote());
             targetFinding.put("clinicalNote", reviewItem.getClinicalNote());
+            if (reviewItem.getToothFdi() != null && !reviewItem.getToothFdi().isBlank()) {
+                String cleanFdi = normalizeToothFdi(reviewItem.getToothFdi());
+                targetFinding.put("tooth_fdi", cleanFdi);
+                targetFinding.put("toothFdi", cleanFdi);
+            }
+            if (reviewItem.getToothFace() != null && !reviewItem.getToothFace().isBlank()) {
+                String cleanFace = normalizeToothFace(reviewItem.getToothFace());
+                targetFinding.put("tooth_face", cleanFace);
+                targetFinding.put("toothFace", cleanFace);
+            }
             targetFinding.put("reviewed_by_usuario_clinica_id", reviewerClinicaUserId);
             targetFinding.put("reviewedByUsuarioClinicaId", reviewerClinicaUserId);
             targetFinding.put("reviewed_by_nombre", reviewerName);
@@ -709,6 +722,200 @@ public class AttachmentService {
         log.info("[ATTACHMENT-ML] Revisión registrada para attachmentId={}, estado={}, revisadoPor={}",
                 saved.getId(), aggregateStatus, reviewerClinicaUserId);
         return AttachmentResponseDto.fromEntity(saved);
+    }
+
+    /**
+     * Registra un hallazgo clínico manual (falso negativo no detectado por el modelo ML)
+     * dibujado por el odontólogo sobre la radiografía, sin alterar ni inventar métricas ML.
+     */
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public AttachmentResponseDto addManualFinding(Long attachmentId, MlManualFindingRequestDto request, UserPrincipal principal) {
+        Attachment attachment = requireDentistSameClinicAttachment(attachmentId, principal,
+                "Solo el odontólogo de la clínica está autorizado para marcar hallazgos clínicos manuales.");
+
+        if (request == null || request.getBboxPixels() == null) {
+            throw new IllegalArgumentException("Las coordenadas de la región marcada (bboxPixels) son obligatorias.");
+        }
+        String className = request.getClassName() != null
+                ? request.getClassName().trim().toLowerCase(Locale.ROOT)
+                : "caries";
+        if (!ALLOWED_ML_CLASS_NAMES.contains(className)) {
+            throw new IllegalArgumentException("Clase no válida: '" + className + "'. Valores permitidos: " + ALLOWED_ML_CLASS_NAMES);
+        }
+        int classId = "caries_profunda".equals(className) ? 1 : 0;
+        Map<String, Object> bbox = validateAndConvertBbox(request.getBboxPixels());
+
+        Map<String, Object> persistedPayload;
+        if (attachment.getIaHallazgosJson() != null && !attachment.getIaHallazgosJson().isBlank()) {
+            try {
+                persistedPayload = objectMapper.readValue(
+                        attachment.getIaHallazgosJson(), new TypeReference<Map<String, Object>>() {});
+            } catch (IOException ex) {
+                throw new IllegalStateException("No se pudo leer el JSON de hallazgos almacenado.", ex);
+            }
+        } else {
+            persistedPayload = new LinkedHashMap<>();
+            persistedPayload.put("schema_version", "coronyx.ml.panoramic_caries.v1");
+            persistedPayload.put("status", "ok");
+        }
+
+        List<Map<String, Object>> findings = new ArrayList<>();
+        Object findingsObj = persistedPayload.get("findings");
+        if (findingsObj instanceof List<?> rawList) {
+            for (Object item : rawList) {
+                if (item instanceof Map<?, ?> itemMap) {
+                    findings.add(new LinkedHashMap<>((Map<String, Object>) itemMap));
+                }
+            }
+        }
+
+        String reviewerClinicaUserId = principal.getUsuarioClinicaId() != null
+                ? String.valueOf(principal.getUsuarioClinicaId())
+                : null;
+        String reviewerName = principal.getUser() != null ? principal.getUser().getNombreCompleto() : null;
+        String nowUtc = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        String manualId = "manual-" + UUID.randomUUID().toString().substring(0, 8);
+
+        Map<String, Object> manualFinding = new LinkedHashMap<>();
+        manualFinding.put("finding_id", manualId);
+        manualFinding.put("findingId", manualId);
+        manualFinding.put("origin", "MANUAL_ODONTOLOGO");
+        manualFinding.put("class_id", classId);
+        manualFinding.put("classId", classId);
+        manualFinding.put("class_name", className);
+        manualFinding.put("className", className);
+        manualFinding.put("original_class_id", null);
+        manualFinding.put("originalClassId", null);
+        manualFinding.put("original_class_name", null);
+        manualFinding.put("originalClassName", null);
+        manualFinding.put("score", null);
+        manualFinding.put("bbox_pixels", bbox);
+        manualFinding.put("bboxPixels", new LinkedHashMap<>(bbox));
+        manualFinding.put("original_bbox_pixels", null);
+        manualFinding.put("originalBboxPixels", null);
+        manualFinding.put("review_status", "ACEPTADO");
+        manualFinding.put("reviewStatus", "ACEPTADO");
+        manualFinding.put("clinical_note", request.getClinicalNote());
+        manualFinding.put("clinicalNote", request.getClinicalNote());
+        if (request.getToothFdi() != null && !request.getToothFdi().isBlank()) {
+            String cleanFdi = normalizeToothFdi(request.getToothFdi());
+            manualFinding.put("tooth_fdi", cleanFdi);
+            manualFinding.put("toothFdi", cleanFdi);
+        }
+        String cleanFace = request.getToothFace() != null && !request.getToothFace().isBlank()
+                ? normalizeToothFace(request.getToothFace())
+                : "GENERAL";
+        manualFinding.put("tooth_face", cleanFace);
+        manualFinding.put("toothFace", cleanFace);
+        manualFinding.put("reviewed_by_usuario_clinica_id", reviewerClinicaUserId);
+        manualFinding.put("reviewedByUsuarioClinicaId", reviewerClinicaUserId);
+        manualFinding.put("reviewed_by_nombre", reviewerName);
+        manualFinding.put("reviewedByNombre", reviewerName);
+        manualFinding.put("reviewed_at_utc", nowUtc);
+        manualFinding.put("reviewedAtUtc", nowUtc);
+
+        findings.add(manualFinding);
+
+        String aggregateStatus = computeAggregateReviewStatus(findings, "ACEPTADO");
+        persistedPayload.put("findings", findings);
+        persistedPayload.put("last_reviewed_by_usuario_clinica_id", reviewerClinicaUserId);
+        persistedPayload.put("last_reviewed_by_nombre", reviewerName);
+        persistedPayload.put("last_reviewed_at_utc", nowUtc);
+
+        try {
+            attachment.setIaHallazgosJson(objectMapper.writeValueAsString(persistedPayload));
+            attachment.setIaEstadoRevision(aggregateStatus);
+            attachment.setIaRevisadoPor(principal.getMembership());
+            if (attachment.getIaNombreModelo() == null || attachment.getIaNombreModelo().isBlank()) {
+                attachment.setIaNombreModelo("coronyx-dentex-yolov8n");
+                attachment.setIaVersionModelo("1.0.0-mvp");
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException("Error al guardar el hallazgo clínico manual.", ex);
+        }
+
+        Attachment saved = attachmentRepository.save(attachment);
+        log.info("[ATTACHMENT-ML] Hallazgo manual {} agregado en attachmentId={} por={}",
+                manualId, saved.getId(), reviewerClinicaUserId);
+        return AttachmentResponseDto.fromEntity(saved);
+    }
+
+    /**
+     * Elimina un hallazgo manual creado por el odontólogo (nunca borra predicciones del modelo ML).
+     */
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public AttachmentResponseDto deleteManualFinding(Long attachmentId, String findingId, UserPrincipal principal) {
+        Attachment attachment = requireDentistSameClinicAttachment(attachmentId, principal,
+                "Solo el odontólogo de la clínica puede eliminar hallazgos manuales.");
+
+        if (attachment.getIaHallazgosJson() == null || attachment.getIaHallazgosJson().isBlank()) {
+            throw new NoSuchElementException("No hay hallazgos registrados para este archivo.");
+        }
+        if (findingId == null || findingId.isBlank()) {
+            throw new IllegalArgumentException("El identificador del hallazgo es obligatorio.");
+        }
+
+        Map<String, Object> persistedPayload;
+        try {
+            persistedPayload = objectMapper.readValue(
+                    attachment.getIaHallazgosJson(), new TypeReference<Map<String, Object>>() {});
+        } catch (IOException ex) {
+            throw new IllegalStateException("No se pudo leer el JSON de hallazgos almacenado.", ex);
+        }
+
+        List<Map<String, Object>> findings = new ArrayList<>();
+        Object findingsObj = persistedPayload.get("findings");
+        boolean removed = false;
+        if (findingsObj instanceof List<?> rawList) {
+            for (Object item : rawList) {
+                if (item instanceof Map<?, ?> itemMap) {
+                    Map<String, Object> copy = new LinkedHashMap<>((Map<String, Object>) itemMap);
+                    String fid = String.valueOf(copy.getOrDefault("findingId", copy.get("finding_id")));
+                    String origin = String.valueOf(copy.getOrDefault("origin", "ML_YOLOV8N"));
+                    if (findingId.trim().equals(fid)) {
+                        if (!"MANUAL_ODONTOLOGO".equalsIgnoreCase(origin)) {
+                            throw new IllegalArgumentException("No se pueden eliminar predicciones originales del modelo IA; use 'Rechazar'.");
+                        }
+                        removed = true;
+                        continue;
+                    }
+                    findings.add(copy);
+                }
+            }
+        }
+        if (!removed) {
+            throw new NoSuchElementException("No se encontró el hallazgo manual con ID: " + findingId);
+        }
+
+        String aggregateStatus = computeAggregateReviewStatus(findings, null);
+        persistedPayload.put("findings", findings);
+        try {
+            attachment.setIaHallazgosJson(objectMapper.writeValueAsString(persistedPayload));
+            attachment.setIaEstadoRevision(aggregateStatus);
+            attachment.setIaRevisadoPor(principal.getMembership());
+        } catch (IOException ex) {
+            throw new IllegalStateException("Error al actualizar los hallazgos.", ex);
+        }
+
+        return AttachmentResponseDto.fromEntity(attachmentRepository.save(attachment));
+    }
+
+    private String normalizeToothFdi(String rawFdi) {
+        String clean = rawFdi.trim();
+        if (!clean.matches("^(1[1-8]|2[1-8]|3[1-8]|4[1-8])$")) {
+            throw new IllegalArgumentException("Código de pieza dental FDI no válido: '" + clean + "'.");
+        }
+        return clean;
+    }
+
+    private String normalizeToothFace(String rawFace) {
+        String clean = rawFace.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("GENERAL", "OCLUSAL", "VESTIBULAR", "LINGUAL", "MESIAL", "DISTAL").contains(clean)) {
+            return "GENERAL";
+        }
+        return clean;
     }
 
     private Attachment requireDentistSameClinicAttachment(Long attachmentId, UserPrincipal principal, String roleDeniedMessage) {

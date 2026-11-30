@@ -15,12 +15,12 @@
     "mecanismo_carga": "Transacción atómica con guardias de seguridad, sin DROP DATABASE ni DROP SCHEMA"
   },
   "respaldos_y_seguridad": {
-    "backup_bd_sql": "Planificacion_CORONYX/Privado_Presentacion/backup_coronyx_pre_demo.sql",
+    "backup_bd_sql": "Documentacion_CORONYX/Planificacion_CORONYX/Privado_Presentacion/backup_coronyx_pre_demo.sql",
     "backup_bd_sha256": "C120CC392E746373E75254333A0D75CE4082F4E2336EC41F34ABD321548E5C81",
-    "backup_storage_dir": "Planificacion_CORONYX/Privado_Presentacion/storage_backup/",
-    "backup_storage_hashes": "Planificacion_CORONYX/Privado_Presentacion/storage_backup_hashes.txt",
-    "archivo_storage_unreferenced": "Planificacion_CORONYX/Privado_Presentacion/storage_archived_pre_demo/",
-    "credenciales_privadas": "Planificacion_CORONYX/Privado_Presentacion/CREDENCIALES_DEMO.md",
+    "backup_storage_dir": "Documentacion_CORONYX/Planificacion_CORONYX/Privado_Presentacion/storage_backup/",
+    "backup_storage_hashes": "Documentacion_CORONYX/Planificacion_CORONYX/Privado_Presentacion/storage_backup_hashes.txt",
+    "archivo_storage_unreferenced": "Documentacion_CORONYX/Planificacion_CORONYX/Privado_Presentacion/storage_archived_pre_demo/",
+    "credenciales_privadas": "Documentacion_CORONYX/Planificacion_CORONYX/Privado_Presentacion/CREDENCIALES_DEMO.md",
     "nota_secretos": "Sin contraseñas en texto claro en repositorios públicos, git, logs ni Postman"
   },
   "conteos_verificados": {

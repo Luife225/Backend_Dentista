@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:.env[.properties],optional:file:Backend_Dentista/.env[.properties]
   application:
     name: coronyx-backend
   datasource:
@@ -26,6 +28,9 @@ storage:
     directory: ${CORONYX_STORAGE_PATH:${STORAGE_LOCAL_DIRECTORY:${user.home}/.coronyx/storage}}
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -47,3 +52,9 @@ coronyx:
     base-url: ${CORONYX_ML_BASE_URL:${CORONYX_ML_URL:http://127.0.0.1:8091}}
     default-threshold: ${CORONYX_ML_THRESHOLD:0.25}
     timeout-ms: ${CORONYX_ML_TIMEOUT_MS:120000}
+  corovoz:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    reason-model: ${GEMINI_REASON_MODEL:gemini-3.5-flash-lite}
+    tts-model: ${GEMINI_TTS_MODEL:gemini-3.8-flash-tts}
+    live-voice: ${GEMINI_LIVE_VOICE:Aoede}
+    live-daily-limit: ${COROVOZ_LIVE_DAILY_LIMIT:120}

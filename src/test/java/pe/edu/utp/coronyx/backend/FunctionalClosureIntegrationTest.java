@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "storage.local.directory=${CORONYX_TEST_STORAGE}", "jwt.secret=coronyx-closing-test-key-only-64-characters-not-production-2026"})
 @Transactional
 class FunctionalClosureIntegrationTest {
+    static { CoroVozPythonTestServer.ensureStarted(); }
     @Autowired WebApplicationContext context;
     @Autowired FilterChainProxy filters;
     @Autowired ClinicRepository clinics;
@@ -36,6 +37,7 @@ class FunctionalClosureIntegrationTest {
     @Autowired ClinicUserRepository memberships;
     @Autowired RoleRepository roles;
     @Autowired PatientRepository patients;
+    @Autowired NotificationRepository notifications;
     @Autowired PasswordEncoder encoder;
     @Autowired JwtService jwt;
     MockMvc mvc; final ObjectMapper json=new ObjectMapper();
@@ -114,6 +116,70 @@ class FunctionalClosureIntegrationTest {
         getJson("/api/v1/odontograma/paciente/"+patient.getId(),adminToken,403);
         mvc.perform(put("/api/v1/disponibilidad/horarios").header("Authorization","Bearer "+adminToken).param("clinicaId","999999999")
                 .contentType("application/json").content("[]")).andExpect(status().isForbidden());
+    }
+    @Test void dentistCanOpenAndConfirmOdontogramAtFirstVisit() throws Exception {
+        String path = "/api/v1/odontograma/paciente/" + patient.getId();
+        JsonNode draft = getJson(path, doctorToken, 200);
+        assertEquals(patient.getId().toString(), draft.get("pacienteId").asText());
+        assertEquals("BORRADOR", draft.get("estado").asText());
+        JsonNode confirmed = postJson("/api/v1/odontograma/" + draft.get("id").asText() + "/confirmar",
+                doctorToken, Map.of(), 200);
+        assertEquals("CONFIRMADO", confirmed.get("estado").asText());
+
+        getJson(path, token(member("RECEPCIONISTA"), null), 403);
+        Clinic otherClinic = clinics.saveAndFlush(new Clinic("Otra clínica " + UUID.randomUUID(), null, "America/Lima", "ABIERTO"));
+        Patient otherPatient = patients.saveAndFlush(new Patient(otherClinic, "Paciente", "Prueba", "DNI", "00000000"));
+        getJson("/api/v1/odontograma/paciente/" + otherPatient.getId(), doctorToken, 404);
+    }
+    @Test void corovozUsesPatientProfileAndModulePermissionsOverHttp() throws Exception {
+        String general = "/api/v1/corovoz/general";
+        patient.setNombres("Mara");
+        patient.setApellidos("Lagos");
+        patient.setAlergias("Registro de prueba");
+        patients.saveAndFlush(patient);
+        String reception = token(member("RECEPCIONISTA"), null);
+        String firstVisitDentist = token(member("ODONTOLOGO"), null);
+        var question = Map.of("text", "¿Qué alergias tiene Mara Lagos?");
+        var allergies = postJson(general, firstVisitDentist, question, 200);
+        assertEquals(patient.getId().toString(), allergies.path("patientId").asText());
+        assertTrue(allergies.path("answer").asText().contains("Registro de prueba"));
+        for (String nonClinical : List.of(reception, adminToken)) {
+            var denied = postJson(general, nonClinical, question, 200);
+            assertEquals("", denied.path("route").asText());
+            assertFalse(denied.path("answer").asText().contains("Registro de prueba"));
+        }
+
+        appointment(); // Scheduled with the fixture dentist, not the dentist asking.
+        var upcoming = postJson(general, firstVisitDentist, Map.of("text", "Próximas citas de Mara Lagos"), 200);
+        assertEquals(patient.getId().toString(), upcoming.path("patientId").asText());
+        assertTrue(upcoming.path("answer").asText().contains("10:00"));
+        assertEquals("/app/caja", postJson(general, reception, Map.of("text", "Últimos cargos de caja"), 200).path("route").asText());
+        assertEquals("ACCESO_RESTRINGIDO", postJson(general, reception, Map.of("text", "Mis teleconsultas de hoy"), 200).path("intent").asText());
+    }
+    @Test void corovozOnlyListsNotificationsAndVirtualVisitsFromTheCurrentScope() throws Exception {
+        String general = "/api/v1/corovoz/general";
+        Clinic otherClinic = clinics.saveAndFlush(new Clinic("Otra sede " + UUID.randomUUID(), null, "America/Lima", "ABIERTO"));
+        ClinicUser colleague = member("ODONTOLOGO");
+        notifications.saveAllAndFlush(List.of(
+                new Notification(clinic, doctor.getUsuario(), "AVISO", "Turno propio", "Aviso de prueba"),
+                new Notification(clinic, colleague.getUsuario(), "AVISO", "Turno ajeno", "Aviso de prueba"),
+                new Notification(otherClinic, doctor.getUsuario(), "AVISO", "Turno externo", "Aviso de prueba")));
+        var inbox = postJson(general, doctorToken, Map.of("text", "Mis notificaciones sin leer"), 200);
+        assertTrue(inbox.path("answer").asText().contains("Turno propio"));
+        assertFalse(inbox.path("answer").asText().contains("Turno ajeno"));
+        assertFalse(inbox.path("answer").asText().contains("Turno externo"));
+        assertEquals("ACCESO_RESTRINGIDO", postJson(general, adminToken, Map.of("text", "Mis notificaciones sin leer"), 200).path("intent").asText());
+
+        appointment();
+        var virtual = Map.of("pacienteId", patient.getId().toString(), "odontologoId", doctor.getId().toString(),
+                "inicioEn", start.replace("T10:", "T11:"), "finEn", end.replace("T10:", "T11:"), "modalidad", "VIRTUAL");
+        postJson("/api/v1/citas", adminToken, virtual, 201);
+        var asked = Map.of("text", "¿Cuál es mi próxima teleconsulta?");
+        var next = postJson(general, doctorToken, asked, 200);
+        assertEquals("/app/teleodontologia", next.path("route").asText());
+        assertTrue(next.path("answer").asText().contains("11:00"));
+        assertFalse(next.path("answer").asText().contains("10:00"));
+        assertFalse(postJson(general, token(colleague, null), asked, 200).path("answer").asText().contains("11:00"));
     }
     @Test void clinicalAndAdministrativeFilesStaySeparated() throws Exception {
         byte[] png=Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=");

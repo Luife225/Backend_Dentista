@@ -35,7 +35,7 @@ public class OdontogramService {
     }
 
     private void validateSecurity(UserPrincipal principal) {
-        if (principal == null || principal.getClinicaId() == null) {
+        if (principal == null || !principal.hasOperativeClinic() || principal.getUsuarioClinicaId() == null) {
             throw new AccessDeniedException("No se encontró una sesión activa autorizada");
         }
         if (!"ODONTOLOGO".equalsIgnoreCase(principal.getRol())) {
@@ -44,17 +44,8 @@ public class OdontogramService {
     }
 
     private Patient validateAndGetPatient(Long pacienteId, UserPrincipal principal) {
-        Patient patient = patientRepository.findById(pacienteId)
+        return patientRepository.findByIdAndClinicaId(pacienteId, principal.getClinicaId())
                 .orElseThrow(() -> new NoSuchElementException("Paciente no encontrado con ID: " + pacienteId));
-        if (patient.getClinica() == null || !patient.getClinica().getId().equals(principal.getClinicaId())) {
-            throw new NoSuchElementException("Paciente no encontrado con ID: " + pacienteId);
-        }
-        if ("PACIENTE".equalsIgnoreCase(principal.getRol())) {
-            if (principal.getPatient() == null || !patient.getId().equals(principal.getPatient().getId())) {
-                throw new AccessDeniedException("Acceso denegado: un paciente solo puede consultar su propio odontograma");
-            }
-        }
-        return patient;
     }
 
     /**
@@ -80,25 +71,13 @@ public class OdontogramService {
             return toDto(confirmadaOpt.get());
         }
 
-        // 3. Si no existe ninguno y es clínico, inicializar borrador v1 vacío
-        if ("ODONTOLOGO".equalsIgnoreCase(principal.getRol()) || "ADMIN_CLINICA".equalsIgnoreCase(principal.getRol())) {
-            VersionOdontograma v1 = new VersionOdontograma();
-            v1.setClinica(principal.getClinic());
-            v1.setPaciente(patient);
-            v1.setNumeroVersion(1);
-            v1.setEstado("BORRADOR");
-            v1.setFechaCreacion(OffsetDateTime.now());
-            VersionOdontograma saved = versionRepository.save(v1);
-            return toDto(saved);
-        }
-
-        // Para paciente sin odontograma aún, retornar DTO vacío
-        OdontogramaVersionDto emptyDto = new OdontogramaVersionDto();
-        emptyDto.setPacienteId(patient.getId().toString());
-        emptyDto.setNumeroVersion(1);
-        emptyDto.setEstado("BORRADOR");
-        emptyDto.setHallazgos(new ArrayList<>());
-        return emptyDto;
+        VersionOdontograma v1 = new VersionOdontograma();
+        v1.setClinica(principal.getClinic());
+        v1.setPaciente(patient);
+        v1.setNumeroVersion(1);
+        v1.setEstado("BORRADOR");
+        v1.setFechaCreacion(OffsetDateTime.now());
+        return toDto(versionRepository.save(v1));
     }
 
     /**
@@ -120,9 +99,6 @@ public class OdontogramService {
     @Transactional
     public OdontogramaVersionDto saveDraft(Long pacienteId, SaveOdontogramaDraftDto dto, UserPrincipal principal) {
         validateSecurity(principal);
-        if (!"ODONTOLOGO".equalsIgnoreCase(principal.getRol())) {
-            throw new AccessDeniedException("Acceso denegado: solo el odontólogo tratante puede editar el odontograma");
-        }
         Patient patient = validateAndGetPatient(pacienteId, principal);
         patientRepository.findLockedById(patient.getId()).orElseThrow();
 
@@ -169,9 +145,6 @@ public class OdontogramService {
     @Transactional
     public OdontogramaVersionDto confirmVersion(Long versionId, ConfirmOdontogramaDto dto, UserPrincipal principal) {
         validateSecurity(principal);
-        if (!"ODONTOLOGO".equalsIgnoreCase(principal.getRol())) {
-            throw new AccessDeniedException("Acceso denegado: solo un odontólogo puede confirmar una versión de odontograma");
-        }
 
         patientRepository.lockByOdontogramVersion(versionId, principal.getClinicaId())
                 .orElseThrow(() -> new NoSuchElementException("Odontograma no encontrado"));
@@ -201,9 +174,6 @@ public class OdontogramService {
     @Transactional
     public OdontogramaVersionDto createCorrectionVersion(Long versionId, SaveOdontogramaDraftDto dto, UserPrincipal principal) {
         validateSecurity(principal);
-        if (!"ODONTOLOGO".equalsIgnoreCase(principal.getRol())) {
-            throw new AccessDeniedException("Acceso denegado: solo un odontólogo puede generar una nueva versión de odontograma");
-        }
 
         patientRepository.lockByOdontogramVersion(versionId, principal.getClinicaId())
                 .orElseThrow(() -> new NoSuchElementException("Odontograma no encontrado"));
@@ -254,9 +224,6 @@ public class OdontogramService {
     @Transactional
     public OdontogramaVersionDto updateDraftByVersion(Long versionId, SaveOdontogramaDraftDto dto, UserPrincipal principal) {
         validateSecurity(principal);
-        if (!"ODONTOLOGO".equalsIgnoreCase(principal.getRol())) {
-            throw new AccessDeniedException("Acceso denegado: solo el odontólogo tratante puede editar el odontograma");
-        }
 
         patientRepository.lockByOdontogramVersion(versionId, principal.getClinicaId())
                 .orElseThrow(() -> new NoSuchElementException("Odontograma no encontrado"));
@@ -293,9 +260,6 @@ public class OdontogramService {
     @Transactional
     public OdontogramaVersionDto createNewVersionForPatient(Long pacienteId, SaveOdontogramaDraftDto dto, UserPrincipal principal) {
         validateSecurity(principal);
-        if (!"ODONTOLOGO".equalsIgnoreCase(principal.getRol())) {
-            throw new AccessDeniedException("Acceso denegado: solo el odontólogo tratante puede generar una nueva versión");
-        }
         Patient patient = validateAndGetPatient(pacienteId, principal);
         patientRepository.findLockedById(patient.getId()).orElseThrow();
 
