@@ -26,6 +26,9 @@ storage:
     directory: ${CORONYX_STORAGE_PATH:${STORAGE_LOCAL_DIRECTORY:${user.home}/.coronyx/storage}}
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

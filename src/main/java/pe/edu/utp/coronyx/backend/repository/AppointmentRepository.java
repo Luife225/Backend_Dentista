@@ -32,6 +32,9 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByOdontologoIdAndClinicaIdAndInicioEnBetweenOrderByInicioEnAsc(
             Long odontologoId, Long clinicaId, OffsetDateTime desde, OffsetDateTime hasta);
 
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.paciente JOIN FETCH a.odontologo o JOIN FETCH o.usuario WHERE a.clinica.id = :clinicaId ORDER BY a.inicioEn DESC")
+    List<Appointment> findAllWithDetailsByClinicaId(@Param("clinicaId") Long clinicaId);
+
     /**
      * Valida si el odontólogo ya tiene una cita activa que se solape con el horario deseado.
      * Regla: Una cita se solapa si (inicioEn < nuevoFin) Y (finEn > nuevoInicio).
