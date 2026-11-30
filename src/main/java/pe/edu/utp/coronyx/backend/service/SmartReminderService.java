@@ -153,9 +153,13 @@ public class SmartReminderService {
         if ((cfg.smtpAppPassword == null || cfg.smtpAppPassword.isBlank()) && envSmtpPass != null && !envSmtpPass.isBlank()) {
             cfg.smtpAppPassword = envSmtpPass.trim();
         }
-        if (cfg.whatsappGatewayUrl == null || cfg.whatsappGatewayUrl.isBlank()) {
+        boolean defaultLocalGateway = cfg.whatsappGatewayUrl == null
+                || cfg.whatsappGatewayUrl.isBlank()
+                || "http://127.0.0.1:8092".equals(cfg.whatsappGatewayUrl.trim())
+                || "http://localhost:8092".equals(cfg.whatsappGatewayUrl.trim());
+        if (defaultLocalGateway) {
             cfg.whatsappGatewayUrl = envWhatsappGatewayUrl != null && !envWhatsappGatewayUrl.isBlank()
-                    ? envWhatsappGatewayUrl.trim()
+                    ? envWhatsappGatewayUrl.trim().replaceAll("/+$", "")
                     : "http://127.0.0.1:8092";
         }
         if ((cfg.callMeBotApiKey == null || cfg.callMeBotApiKey.isBlank()) && envCallMeBotKey != null && !envCallMeBotKey.isBlank()) {
