@@ -7,6 +7,8 @@ public interface CashPaymentRepository extends JpaRepository<CashPayment, Long> 
     @Query("select p.cargo.id from CashPayment p where p.id = :id and p.clinica.id = :clinicId")
     Optional<Long> findChargeId(@Param("id") Long id, @Param("clinicId") Long clinicId);
     List<CashPayment> findByCargoIdOrderByFechaCreacionAsc(Long chargeId);
+    @Query("SELECT p FROM CashPayment p JOIN FETCH p.cargo WHERE p.clinica.id = :clinicId AND p.anulado = false")
+    List<CashPayment> findValidByClinicaId(@Param("clinicId") Long clinicId);
     Optional<CashPayment> findByClinicaIdAndSolicitudId(Long clinicId, String requestId);
     Optional<CashPayment> findByIdAndClinicaId(Long id, Long clinicId);
 }

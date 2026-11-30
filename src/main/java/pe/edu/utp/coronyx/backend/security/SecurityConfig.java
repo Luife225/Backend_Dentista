@@ -94,6 +94,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/odontograma/**", "/odontograma/**")
                         .hasAnyRole("ADMIN_CLINICA", "RECEPCIONISTA", "ODONTOLOGO", "PACIENTE", "SUPER_ADMIN")
 
+                        .requestMatchers("/api/v1/corovoz/odontograma/**").hasRole("ODONTOLOGO")
+                        .requestMatchers("/api/v1/corovoz/**").hasAnyRole("ODONTOLOGO", "RECEPCIONISTA", "ADMIN_CLINICA")
+
                         // Disponibilidad y configuración de horarios (A09/R05)
                         .requestMatchers("/api/v1/disponibilidad/**", "/disponibilidad/**")
                         .hasAnyRole("ADMIN_CLINICA", "RECEPCIONISTA", "ODONTOLOGO", "PACIENTE", "SUPER_ADMIN")
@@ -106,6 +109,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/notifications/**", "/notifications/**",
                                          "/api/v1/notificaciones/**", "/notificaciones/**")
                         .hasAnyRole("ADMIN_CLINICA", "RECEPCIONISTA", "ODONTOLOGO", "PACIENTE", "SUPER_ADMIN")
+
+                        // Motor inteligente de recordatorios y directorio CRM multicanal
+                        .requestMatchers("/api/v1/reminders/**", "/reminders/**",
+                                         "/api/v1/recordatorios/**", "/recordatorios/**")
+                        .hasAnyRole("ADMIN_CLINICA", "RECEPCIONISTA", "ODONTOLOGO", "SUPER_ADMIN")
 
                         // Perfil de clínica (V09): lectura para equipo clínico, mutación validada por servicio
                         .requestMatchers("/api/v1/clinic/profile/**", "/api/v1/clinic/**", "/clinic/**")
