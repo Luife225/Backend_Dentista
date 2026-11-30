@@ -102,7 +102,13 @@ class Handler(BaseHTTPRequestHandler):
                                                       or any(not isinstance(term, str) or len(term) > 80 for term in value)):
                                 raise ValueError("Filtro de contexto inválido")
                 reference = data.get("referenceDateTime")
-                now = datetime.fromisoformat(reference) if isinstance(reference, str) else None
+                if isinstance(reference, str):
+                    normalized_ref = reference[:-1] + "+00:00" if reference.endswith("Z") else reference
+                    import re as _re
+                    normalized_ref = _re.sub(r"(\.\d{6})\d+", r"\1", normalized_ref)
+                    now = datetime.fromisoformat(normalized_ref)
+                else:
+                    now = None
                 if now is not None and now.tzinfo is None:
                     raise ValueError("Se requiere zona horaria")
                 self.respond(200, analyze(text, data.get("appointmentDraft"), data.get("agendaContext"), now))

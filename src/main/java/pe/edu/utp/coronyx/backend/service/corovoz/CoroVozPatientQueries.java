@@ -45,7 +45,7 @@ public class CoroVozPatientQueries {
     private JsonNode plan(String text) { return client.post("/patient/analyze", Map.of("text", text)); }
     private JsonNode plan(String text, AppointmentDraft draft, AgendaContext context) {
         var request = new HashMap<String, Object>(); request.put("text", text);
-        request.put("referenceDateTime", OffsetDateTime.now(ZoneId.of("America/Lima")).toString());
+        request.put("referenceDateTime", OffsetDateTime.now(ZoneId.of("America/Lima")).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
         if (draft != null) request.put("appointmentDraft", draft);
         if (context != null) request.put("agendaContext", context);
         return client.post("/patient/analyze", request);
@@ -86,9 +86,10 @@ public class CoroVozPatientQueries {
         CoroVozAccess.requireSession(principal);
         JsonNode plan = plan(text, previous, context);
         String field = plan.path("field").asText();
-        if (field.equals("module")) return modules.answer(plan.path("query"), principal);
-        if (field.equals("analytics")) return analytics.answer(plan, principal);
-        if (field.equals("agenda")) return agenda.answer(plan, context, principal);
+        if (field.equals("module") && modules != null) return modules.answer(plan.path("query"), principal);
+        if (field.equals("analytics") && analytics != null) return analytics.answer(plan, principal);
+        if (field.equals("agenda") && agenda != null) return agenda.answer(plan, context, principal);
+        if (field.equals("agenda")) field = "upcoming_appointments";
         Set<String> fields = new LinkedHashSet<>();
         fields.add(field);
         plan.path("fields").forEach(item -> fields.add(item.asText()));
@@ -99,6 +100,7 @@ public class CoroVozPatientQueries {
             return new Answer("CONSULTA_ACLARAR", plan.path("clarification").asText(), "", "", false);
         List<String> search = new ArrayList<>();
         plan.path("search").forEach(term -> search.add(term.asText()));
+        if (search.isEmpty()) plan.path("query").path("patientSearch").forEach(term -> search.add(term.asText()));
         boolean draft = field.equals("appointment_draft");
         PatientDto patient = null;
         if (selectedId != null && (!draft || confirmed || search.isEmpty())) {
