@@ -110,6 +110,11 @@ public class SecurityConfig {
                                          "/api/v1/notificaciones/**", "/notificaciones/**")
                         .hasAnyRole("ADMIN_CLINICA", "RECEPCIONISTA", "ODONTOLOGO", "PACIENTE", "SUPER_ADMIN")
 
+                        // Motor inteligente de recordatorios y directorio CRM multicanal
+                        .requestMatchers("/api/v1/reminders/**", "/reminders/**",
+                                         "/api/v1/recordatorios/**", "/recordatorios/**")
+                        .hasAnyRole("ADMIN_CLINICA", "RECEPCIONISTA", "ODONTOLOGO", "SUPER_ADMIN")
+
                         // Perfil de clínica (V09): lectura para equipo clínico, mutación validada por servicio
                         .requestMatchers("/api/v1/clinic/profile/**", "/api/v1/clinic/**", "/clinic/**")
                         .hasAnyRole("ADMIN_CLINICA", "RECEPCIONISTA", "ODONTOLOGO", "SUPER_ADMIN")

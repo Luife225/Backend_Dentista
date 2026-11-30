@@ -10,3 +10,7 @@ cors:
 storage:
   local:
     directory: ${CORONYX_STORAGE_PATH}
+management:
+  health:
+    mail:
+      enabled: false
