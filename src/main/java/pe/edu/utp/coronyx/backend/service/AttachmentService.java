@@ -600,16 +600,26 @@ public class AttachmentService {
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("No existe el hallazgo con ID: " + targetId));
 
-            int origClassId = toInt(targetFinding.getOrDefault("originalClassId", targetFinding.get("original_class_id")),
-                    toInt(targetFinding.getOrDefault("classId", targetFinding.get("class_id")), 0));
-            String origClassName = String.valueOf(targetFinding.getOrDefault("originalClassName",
-                    targetFinding.getOrDefault("original_class_name", origClassId == 1 ? "caries_profunda" : "caries")));
-            Map<String, Object> origBbox = extractBboxMap(targetFinding.getOrDefault("originalBboxPixels",
-                    targetFinding.getOrDefault("original_bbox_pixels", targetFinding.get("bbox_pixels"))));
+            boolean isManual = "MANUAL_ODONTOLOGO".equalsIgnoreCase(String.valueOf(targetFinding.get("origin")));
 
-            int effectiveClassId = origClassId;
-            String effectiveClassName = origClassName;
-            Map<String, Object> effectiveBbox = new LinkedHashMap<>(origBbox);
+            Object rawOrigClassId = firstNonNull(targetFinding, "originalClassId", "original_class_id", "classId", "class_id");
+            int origClassId = toInt(rawOrigClassId, 0);
+            Object rawOrigClassName = firstNonNull(targetFinding, "originalClassName", "original_class_name", "className", "class_name");
+            String origClassName = rawOrigClassName != null
+                    ? String.valueOf(rawOrigClassName)
+                    : (origClassId == 1 ? "caries_profunda" : "caries");
+            Object rawOrigBbox = isManual
+                    ? firstNonNull(targetFinding, "bboxPixels", "bbox_pixels", "originalBboxPixels", "original_bbox_pixels")
+                    : firstNonNull(targetFinding, "originalBboxPixels", "original_bbox_pixels", "bboxPixels", "bbox_pixels");
+            Map<String, Object> origBbox = extractBboxMap(rawOrigBbox);
+
+            int effectiveClassId = toInt(firstNonNull(targetFinding, "classId", "class_id"), origClassId);
+            Object rawCurrentClassName = firstNonNull(targetFinding, "className", "class_name");
+            String effectiveClassName = rawCurrentClassName != null ? String.valueOf(rawCurrentClassName) : origClassName;
+            Map<String, Object> effectiveBbox = extractBboxMap(firstNonNull(targetFinding, "bboxPixels", "bbox_pixels"));
+            if (toDouble(effectiveBbox.get("xMax"), 0.0) <= toDouble(effectiveBbox.get("xMin"), 0.0)) {
+                effectiveBbox = new LinkedHashMap<>(origBbox);
+            }
 
             if ("CORREGIDO".equals(decision)) {
                 if (reviewItem.getCorrectedClassName() != null && !reviewItem.getCorrectedClassName().isBlank()) {
@@ -624,15 +634,28 @@ public class AttachmentService {
                 if (reviewItem.getCorrectedBboxPixels() != null) {
                     effectiveBbox = validateAndConvertBbox(reviewItem.getCorrectedBboxPixels());
                 }
+            } else if (!isManual) {
+                effectiveClassId = origClassId;
+                effectiveClassName = origClassName;
+                effectiveBbox = new LinkedHashMap<>(origBbox);
             }
 
-            // Preservar campos originales intactos y actualizar únicamente los campos efectivos y de revisión
-            targetFinding.put("original_class_id", origClassId);
-            targetFinding.put("originalClassId", origClassId);
-            targetFinding.put("original_class_name", origClassName);
-            targetFinding.put("originalClassName", origClassName);
-            targetFinding.put("original_bbox_pixels", new LinkedHashMap<>(origBbox));
-            targetFinding.put("originalBboxPixels", new LinkedHashMap<>(origBbox));
+            // Preservar campos originales intactos (o null si es hallazgo manual) y actualizar los campos efectivos
+            if (isManual) {
+                targetFinding.put("original_class_id", null);
+                targetFinding.put("originalClassId", null);
+                targetFinding.put("original_class_name", null);
+                targetFinding.put("originalClassName", null);
+                targetFinding.put("original_bbox_pixels", null);
+                targetFinding.put("originalBboxPixels", null);
+            } else {
+                targetFinding.put("original_class_id", origClassId);
+                targetFinding.put("originalClassId", origClassId);
+                targetFinding.put("original_class_name", origClassName);
+                targetFinding.put("originalClassName", origClassName);
+                targetFinding.put("original_bbox_pixels", new LinkedHashMap<>(origBbox));
+                targetFinding.put("originalBboxPixels", new LinkedHashMap<>(origBbox));
+            }
 
             targetFinding.put("class_id", effectiveClassId);
             targetFinding.put("classId", effectiveClassId);
@@ -960,6 +983,19 @@ public class AttachmentService {
             return "ACEPTADO";
         }
         return "RECHAZADO";
+    }
+
+    private Object firstNonNull(Map<String, Object> map, String... keys) {
+        if (map == null || keys == null) {
+            return null;
+        }
+        for (String key : keys) {
+            Object val = map.get(key);
+            if (val != null) {
+                return val;
+            }
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")
