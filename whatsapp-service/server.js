@@ -8,6 +8,7 @@ import makeWASocket, {
   Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   jidNormalizedUser,
   makeCacheableSignalKeyStore,
   useMultiFileAuthState,
@@ -64,7 +65,36 @@ let isConnected = false
 let connectedPhone = null
 let latestQrDataUrl = null
 let connectionState = 'initializing'
+let lastError = null
 let reconnecting = false
+
+/**
+ * Limpia el contenido interno de SESSION_DIR sin borrar el directorio raíz
+ * (evita EBUSY cuando SESSION_DIR es un volumen montado en Railway).
+ */
+function clearSessionContents() {
+  try {
+    if (!fs.existsSync(SESSION_DIR)) return
+    for (const entry of fs.readdirSync(SESSION_DIR)) {
+      fs.rmSync(path.join(SESSION_DIR, entry), { recursive: true, force: true })
+    }
+    console.log(`[Coronyx WPP] Sesión limpiada en ${SESSION_DIR}`)
+  } catch (err) {
+    console.error('[Coronyx WPP] Error limpiando sesión:', err.message)
+  }
+}
+
+async function resolveWhatsAppVersion() {
+  try {
+    const { version } = await fetchLatestWaWebVersion()
+    if (Array.isArray(version) && version.length === 3) return version
+  } catch {}
+  try {
+    const { version } = await fetchLatestBaileysVersion()
+    if (Array.isArray(version) && version.length === 3) return version
+  } catch {}
+  return [2, 3000, 1058350443]
+}
 
 async function startWhatsAppSocket() {
   if (reconnecting) return
@@ -73,11 +103,11 @@ async function startWhatsAppSocket() {
   try {
     fs.mkdirSync(SESSION_DIR, { recursive: true })
     const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR)
-    const { version } = await fetchLatestBaileysVersion().catch(() => ({
-      version: [2, 3000, 1015901307],
-    }))
+    const version = await resolveWhatsAppVersion()
+    console.log(`[Coronyx WPP] Iniciando socket WhatsApp Web v${version.join('.')}`)
 
     connectionState = 'connecting'
+    lastError = null
     sock = makeWASocket({
       version,
       auth: {
@@ -121,6 +151,8 @@ async function startWhatsAppSocket() {
           })
           connectionState = 'awaiting_qr_scan'
           isConnected = false
+          lastError = null
+          console.log('[Coronyx WPP] Código QR generado y listo para escanear')
         } catch (err) {
           console.error('[Coronyx WPP] Error generando QR:', err.message)
         }
@@ -148,14 +180,18 @@ async function startWhatsAppSocket() {
         isConnected = false
         connectedPhone = null
         const statusCode = lastDisconnect?.error?.output?.statusCode
-        const loggedOut = statusCode === DisconnectReason.loggedOut
+        const errMsg = lastDisconnect?.error?.message || 'desconexión sin detalle'
+        lastError = `code=${statusCode ?? 'unknown'} (${errMsg})`
+        console.warn(`[Coronyx WPP] Conexión cerrada: ${lastError}`)
+        const shouldResetSession =
+          statusCode === DisconnectReason.loggedOut ||
+          statusCode === 401 ||
+          statusCode === 405
 
-        if (loggedOut) {
+        if (shouldResetSession) {
           connectionState = 'logged_out'
           latestQrDataUrl = null
-          try {
-            fs.rmSync(SESSION_DIR, { recursive: true, force: true })
-          } catch {}
+          clearSessionContents()
           setTimeout(() => {
             reconnecting = false
             startWhatsAppSocket()
@@ -191,6 +227,7 @@ app.get('/status', (_req, res) => {
     state: connectionState,
     phone: connectedPhone,
     qrDataUrl: isConnected ? null : latestQrDataUrl,
+    lastError,
   })
 })
 
@@ -260,9 +297,7 @@ app.post('/logout', async (_req, res) => {
   msgRetryCounterCache.flushAll()
   userDevicesCache.flushAll()
   sentMessagesStore.clear()
-  try {
-    fs.rmSync(SESSION_DIR, { recursive: true, force: true })
-  } catch {}
+  clearSessionContents()
   setTimeout(() => startWhatsAppSocket(), 1500)
   res.json({ ok: true })
 })
