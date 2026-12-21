@@ -17,20 +17,25 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     @Query("select a from Appointment a where a.id = :id and a.clinica.id = :clinicaId")
     Optional<Appointment> findLockedByIdAndClinicaId(@Param("id") Long id, @Param("clinicaId") Long clinicaId);
 
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.clinica JOIN FETCH a.paciente JOIN FETCH a.odontologo o JOIN FETCH o.usuario LEFT JOIN FETCH a.creadoPor cp LEFT JOIN FETCH cp.usuario WHERE a.clinica.id = :clinicaId AND a.inicioEn BETWEEN :desde AND :hasta ORDER BY a.inicioEn ASC")
     List<Appointment> findByClinicaIdAndInicioEnBetweenOrderByInicioEnAsc(
-            Long clinicaId, OffsetDateTime desde, OffsetDateTime hasta);
+            @Param("clinicaId") Long clinicaId, @Param("desde") OffsetDateTime desde, @Param("hasta") OffsetDateTime hasta);
 
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.clinica JOIN FETCH a.paciente JOIN FETCH a.odontologo o JOIN FETCH o.usuario LEFT JOIN FETCH a.creadoPor cp LEFT JOIN FETCH cp.usuario WHERE a.odontologo.id = :odontologoId AND a.inicioEn BETWEEN :desde AND :hasta ORDER BY a.inicioEn ASC")
     List<Appointment> findByOdontologoIdAndInicioEnBetweenOrderByInicioEnAsc(
-            Long odontologoId, OffsetDateTime desde, OffsetDateTime hasta);
+            @Param("odontologoId") Long odontologoId, @Param("desde") OffsetDateTime desde, @Param("hasta") OffsetDateTime hasta);
 
-    List<Appointment> findByPacienteIdOrderByInicioEnDesc(Long pacienteId);
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.clinica JOIN FETCH a.paciente JOIN FETCH a.odontologo o JOIN FETCH o.usuario LEFT JOIN FETCH a.creadoPor cp LEFT JOIN FETCH cp.usuario WHERE a.paciente.id = :pacienteId ORDER BY a.inicioEn DESC")
+    List<Appointment> findByPacienteIdOrderByInicioEnDesc(@Param("pacienteId") Long pacienteId);
 
     Optional<Appointment> findByIdAndClinicaId(Long id, Long clinicaId);
 
-    List<Appointment> findByPacienteIdAndClinicaIdOrderByInicioEnDesc(Long pacienteId, Long clinicaId);
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.clinica JOIN FETCH a.paciente JOIN FETCH a.odontologo o JOIN FETCH o.usuario LEFT JOIN FETCH a.creadoPor cp LEFT JOIN FETCH cp.usuario WHERE a.paciente.id = :pacienteId AND a.clinica.id = :clinicaId ORDER BY a.inicioEn DESC")
+    List<Appointment> findByPacienteIdAndClinicaIdOrderByInicioEnDesc(@Param("pacienteId") Long pacienteId, @Param("clinicaId") Long clinicaId);
 
+    @Query("SELECT a FROM Appointment a JOIN FETCH a.clinica JOIN FETCH a.paciente JOIN FETCH a.odontologo o JOIN FETCH o.usuario LEFT JOIN FETCH a.creadoPor cp LEFT JOIN FETCH cp.usuario WHERE a.odontologo.id = :odontologoId AND a.clinica.id = :clinicaId AND a.inicioEn BETWEEN :desde AND :hasta ORDER BY a.inicioEn ASC")
     List<Appointment> findByOdontologoIdAndClinicaIdAndInicioEnBetweenOrderByInicioEnAsc(
-            Long odontologoId, Long clinicaId, OffsetDateTime desde, OffsetDateTime hasta);
+            @Param("odontologoId") Long odontologoId, @Param("clinicaId") Long clinicaId, @Param("desde") OffsetDateTime desde, @Param("hasta") OffsetDateTime hasta);
 
     @Query("SELECT a FROM Appointment a JOIN FETCH a.paciente JOIN FETCH a.odontologo o JOIN FETCH o.usuario WHERE a.clinica.id = :clinicaId ORDER BY a.inicioEn DESC")
     List<Appointment> findAllWithDetailsByClinicaId(@Param("clinicaId") Long clinicaId);

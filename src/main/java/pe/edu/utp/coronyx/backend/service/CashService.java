@@ -36,12 +36,31 @@ public class CashService {
     @Transactional(readOnly=true)
     public List<ChargeResponse> list() {
         UserPrincipal p=principal();
-        return charges.findByClinicaIdOrderByFechaCreacionDesc(p.getClinicaId()).stream().map(this::response).toList();
+        List<CashCharge> list = charges.findAllWithPatientByClinicaId(p.getClinicaId());
+        return mapChargesBatch(list);
     }
     @Transactional(readOnly = true)
     public List<ChargeResponse> recentCharges() {
-        return charges.findTop5ByClinicaIdOrderByFechaCreacionDescIdDesc(principal().getClinicaId())
-                .stream().map(this::response).toList();
+        List<CashCharge> list = charges.findTop5ByClinicaIdOrderByFechaCreacionDescIdDesc(principal().getClinicaId());
+        return mapChargesBatch(list);
+    }
+    private List<ChargeResponse> mapChargesBatch(List<CashCharge> chargeList) {
+        if (chargeList == null || chargeList.isEmpty()) return List.of();
+        List<Long> ids = chargeList.stream().map(c -> c.id).filter(Objects::nonNull).toList();
+        Map<Long, List<CashPayment>> paymentsByCharge = new HashMap<>();
+        if (!ids.isEmpty()) {
+            List<CashPayment> batch = payments.findByCargoIdInOrderByFechaCreacionAsc(ids);
+            if (batch != null) {
+                for (CashPayment pay : batch) {
+                    if (pay.cargo != null && pay.cargo.id != null) {
+                        paymentsByCharge.computeIfAbsent(pay.cargo.id, k -> new ArrayList<>()).add(pay);
+                    }
+                }
+            }
+        }
+        return chargeList.stream()
+                .map(c -> responseWithPayments(c, paymentsByCharge.getOrDefault(c.id, List.of())))
+                .toList();
     }
     public ChargeResponse create(ChargeRequest dto) {
         UserPrincipal p=principal();
@@ -108,7 +127,9 @@ public class CashService {
         return payments.findByCargoIdOrderByFechaCreacionAsc(id).stream().filter(v->!v.anulado).map(v->v.importe).reduce(BigDecimal.ZERO,BigDecimal::add);
     }
     private ChargeResponse response(CashCharge c) {
-        List<CashPayment> list=payments.findByCargoIdOrderByFechaCreacionAsc(c.id);
+        return responseWithPayments(c, payments.findByCargoIdOrderByFechaCreacionAsc(c.id));
+    }
+    private ChargeResponse responseWithPayments(CashCharge c, List<CashPayment> list) {
         BigDecimal paid=list.stream().filter(v->!v.anulado).map(v->v.importe).reduce(BigDecimal.ZERO,BigDecimal::add);
         String state="ANULADO".equals(c.estado)?"ANULADO":paid.compareTo(c.importe)==0?"PAGADO":paid.signum()>0?"PARCIAL":"PENDIENTE";
         return new ChargeResponse(c.id.toString(),c.paciente.getId().toString(),c.paciente.getNombres()+" "+c.paciente.getApellidos(),

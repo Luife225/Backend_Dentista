@@ -344,8 +344,14 @@ public class AttachmentService {
             list = attachmentRepository.findByClinicaIdAndPacienteIdOrderByFechaCreacionDesc(
                     principal.getClinicaId(), pacienteId);
         } else if (isAdministrative(userRol)) {
-            list = attachmentRepository.findByClinicaIdAndPacienteIdOrderByFechaCreacionDesc(principal.getClinicaId(), pacienteId)
-                    .stream().filter(a -> "ADMINISTRATIVO".equals(a.getAmbito())).toList();
+            list = attachmentRepository.findByClinicaIdAndPacienteIdAndAmbitoOrderByFechaCreacionDesc(
+                    principal.getClinicaId(), pacienteId, "ADMINISTRATIVO");
+            if (list == null || list.isEmpty()) {
+                List<Attachment> fallback = attachmentRepository.findByClinicaIdAndPacienteIdOrderByFechaCreacionDesc(
+                        principal.getClinicaId(), pacienteId);
+                list = fallback == null ? List.of()
+                        : fallback.stream().filter(a -> "ADMINISTRATIVO".equals(a.getAmbito())).toList();
+            }
         } else {
             throw new AccessDeniedException("Rol no autorizado para consultar archivos.");
         }
