@@ -114,8 +114,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Throwable.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(Throwable ex, HttpServletRequest req) {
         log.error("[SERVER-EX] 500 en {}: {}", req.getRequestURI(), ex.getMessage(), ex);
-        Map<String, Object> body = buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), req.getRequestURI());
-        body.put("exception", ex.getClass().getName());
+        Map<String, Object> body = buildErrorResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Error interno del servidor. Intente nuevamente.",
+                req.getRequestURI()
+        );
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
     }
 }

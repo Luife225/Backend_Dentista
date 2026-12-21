@@ -182,12 +182,16 @@ public class AppointmentService {
             );
         }
         if (clinica != null && clinica.getId() != null) {
-            List<ClinicUser> clinicUsers = clinicUserRepository.findByClinicaId(clinica.getId());
-            for (ClinicUser cu : clinicUsers) {
-                if ("ACTIVO".equalsIgnoreCase(cu.getEstado()) &&
-                        cu.getRol() != null &&
-                        "RECEPCIONISTA".equalsIgnoreCase(cu.getRol().getCodigo()) &&
-                        cu.getUsuario() != null) {
+            List<ClinicUser> receptionists = clinicUserRepository.findActiveByClinicaIdAndRoleCodigo(clinica.getId(), "RECEPCIONISTA");
+            if (receptionists == null || receptionists.isEmpty()) {
+                receptionists = clinicUserRepository.findByClinicaId(clinica.getId()).stream()
+                        .filter(cu -> "ACTIVO".equalsIgnoreCase(cu.getEstado())
+                                && cu.getRol() != null
+                                && "RECEPCIONISTA".equalsIgnoreCase(cu.getRol().getCodigo()))
+                        .toList();
+            }
+            for (ClinicUser cu : receptionists) {
+                if (cu.getUsuario() != null) {
                     notificationService.createNotification(
                             clinica,
                             cu.getUsuario(),
@@ -398,12 +402,16 @@ public class AppointmentService {
                 );
             }
             if (updated.getClinica() != null && updated.getClinica().getId() != null) {
-                List<ClinicUser> clinicUsers = clinicUserRepository.findByClinicaId(updated.getClinica().getId());
-                for (ClinicUser cu : clinicUsers) {
-                    if ("ACTIVO".equalsIgnoreCase(cu.getEstado()) &&
-                            cu.getRol() != null &&
-                            "RECEPCIONISTA".equalsIgnoreCase(cu.getRol().getCodigo()) &&
-                            cu.getUsuario() != null) {
+                List<ClinicUser> receptionists = clinicUserRepository.findActiveByClinicaIdAndRoleCodigo(updated.getClinica().getId(), "RECEPCIONISTA");
+                if (receptionists == null || receptionists.isEmpty()) {
+                    receptionists = clinicUserRepository.findByClinicaId(updated.getClinica().getId()).stream()
+                            .filter(cu -> "ACTIVO".equalsIgnoreCase(cu.getEstado())
+                                    && cu.getRol() != null
+                                    && "RECEPCIONISTA".equalsIgnoreCase(cu.getRol().getCodigo()))
+                            .toList();
+                }
+                for (ClinicUser cu : receptionists) {
+                    if (cu.getUsuario() != null) {
                         notificationService.createNotification(
                                 updated.getClinica(),
                                 cu.getUsuario(),

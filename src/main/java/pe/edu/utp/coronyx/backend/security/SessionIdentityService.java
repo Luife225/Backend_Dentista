@@ -43,7 +43,9 @@ public class SessionIdentityService {
         Patient patient = null;
         String role;
         if (membershipId != null) {
-            membership = memberships.findById(membershipId).orElseThrow(() -> invalid("Membresía no vigente"));
+            membership = memberships.findByIdWithIdentity(membershipId)
+                    .or(() -> memberships.findById(membershipId))
+                    .orElseThrow(() -> invalid("Membresía no vigente"));
             if (!user.getId().equals(membership.getUsuario().getId())
                     || !"ACTIVO".equalsIgnoreCase(membership.getEstado())) {
                 throw invalid("Membresía no vigente para el usuario");

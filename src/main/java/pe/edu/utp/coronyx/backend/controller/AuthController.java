@@ -1,8 +1,12 @@
 package pe.edu.utp.coronyx.backend.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -34,15 +38,56 @@ public class AuthController {
         this.userRepository = userRepository;
     }
 
+    public static final String SESSION_COOKIE_NAME = "coronyx_session";
+    private static final long SESSION_COOKIE_MAX_AGE_SECONDS = 8 * 60 * 60; // 8 horas
+
     @PostMapping("/login")
-    public ResponseEntity<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto request) {
+    public ResponseEntity<LoginResponseDto> login(@Valid @RequestBody LoginRequestDto request,
+                                                  HttpServletRequest httpRequest,
+                                                  HttpServletResponse httpResponse) {
         log.info("[AUTH] Intento de autenticación para usuario: {}", request.getCorreo());
         LoginResponseDto response = authService.login(request);
         // Registro de auditoría seguro: sin imprimir tokens
         log.info("[AUTH] Autenticación EXITOSA -> Usuario: {} (id: {}) | Rol: {} | Sede: {} (id: {})",
                 response.getCorreo(), response.getUsuarioId(), response.getRol(),
                 response.getClinicaNombre(), response.getClinicaId());
+
+        if (httpResponse != null && response.getToken() != null && !response.getToken().isBlank()) {
+            boolean isHttps = isSecureRequest(httpRequest);
+            ResponseCookie cookie = ResponseCookie.from(SESSION_COOKIE_NAME, response.getToken())
+                    .httpOnly(true)
+                    .secure(isHttps)
+                    .sameSite(isHttps ? "None" : "Lax")
+                    .path("/")
+                    .maxAge(SESSION_COOKIE_MAX_AGE_SECONDS)
+                    .build();
+            httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        }
         return ResponseEntity.ok(response);
+    }
+
+    public ResponseEntity<LoginResponseDto> login(LoginRequestDto request) {
+        return login(request, null, null);
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        boolean isHttps = isSecureRequest(httpRequest);
+        ResponseCookie expired = ResponseCookie.from(SESSION_COOKIE_NAME, "")
+                .httpOnly(true)
+                .secure(isHttps)
+                .sameSite(isHttps ? "None" : "Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+        httpResponse.addHeader(HttpHeaders.SET_COOKIE, expired.toString());
+        return ResponseEntity.noContent().build();
+    }
+
+    private boolean isSecureRequest(HttpServletRequest req) {
+        if (req == null) return false;
+        String proto = req.getHeader("X-Forwarded-Proto");
+        return req.isSecure() || "https".equalsIgnoreCase(proto);
     }
 
     @GetMapping("/me")

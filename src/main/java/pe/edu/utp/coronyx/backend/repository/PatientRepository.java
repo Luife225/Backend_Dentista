@@ -21,7 +21,8 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
     @Query("select p from Patient p where p.clinica.id = :clinicId and p.id = (select v.paciente.id from VersionOdontograma v where v.id = :versionId)")
     Optional<Patient> lockByOdontogramVersion(@Param("versionId") Long versionId, @Param("clinicId") Long clinicId);
     List<Patient> findAllByOrderByFechaCreacionDesc();
-    List<Patient> findByClinicaIdOrderByFechaCreacionDesc(Long clinicaId);
+    @Query("SELECT p FROM Patient p JOIN FETCH p.clinica LEFT JOIN FETCH p.usuario WHERE p.clinica.id = :clinicaId ORDER BY p.fechaCreacion DESC")
+    List<Patient> findByClinicaIdOrderByFechaCreacionDesc(@Param("clinicaId") Long clinicaId);
     Optional<Patient> findByIdAndClinicaId(Long id, Long clinicaId);
     Optional<Patient> findFirstByUsuarioId(Long usuarioId);
     List<Patient> findByUsuarioId(Long usuarioId);

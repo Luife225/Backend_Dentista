@@ -394,8 +394,17 @@ public class SmartReminderService {
         return buildCrmDirectoryForClinic(clinicaId);
     }
 
+    private record ClinicCrmSnapshot(
+            List<PatientCrmSummaryDto> directory,
+            Map<Long, Patient> patientEntities,
+            List<Appointment> appointments) {}
+
     @Transactional(readOnly = true)
     public List<PatientCrmSummaryDto> buildCrmDirectoryForClinic(Long clinicaId) {
+        return buildCrmSnapshotForClinic(clinicaId).directory();
+    }
+
+    private ClinicCrmSnapshot buildCrmSnapshotForClinic(Long clinicaId) {
         List<Patient> patients = patientRepository.findByClinicaIdOrderByFechaCreacionDesc(clinicaId);
         List<Appointment> appointments = appointmentRepository.findAllWithDetailsByClinicaId(clinicaId);
         List<CashCharge> charges = cashChargeRepository.findAllWithPatientByClinicaId(clinicaId);
@@ -551,7 +560,9 @@ public class SmartReminderService {
             result.add(dto);
         }
 
-        return result;
+        Map<Long, Patient> patientEntities = patients.stream()
+                .collect(Collectors.toMap(Patient::getId, p -> p, (a, b) -> a));
+        return new ClinicCrmSnapshot(result, patientEntities, appointments);
     }
 
     /**
@@ -673,14 +684,12 @@ public class SmartReminderService {
         report.ejecutadoEn = OffsetDateTime.now(LIMA_ZONE);
         report.modoEjecucion = modo;
 
-        List<PatientCrmSummaryDto> directory = buildCrmDirectoryForClinic(clinic.getId());
+        ClinicCrmSnapshot snapshot = buildCrmSnapshotForClinic(clinic.getId());
+        List<PatientCrmSummaryDto> directory = snapshot.directory();
         report.pacientesAnalizados = directory.size();
 
-        Map<Long, Patient> patientEntities = patientRepository.findByClinicaIdOrderByFechaCreacionDesc(clinic.getId())
-                .stream()
-                .collect(Collectors.toMap(Patient::getId, p -> p));
-
-        List<Appointment> allAppointments = appointmentRepository.findAllWithDetailsByClinicaId(clinic.getId());
+        Map<Long, Patient> patientEntities = snapshot.patientEntities();
+        List<Appointment> allAppointments = snapshot.appointments();
         Map<String, Appointment> apptById = allAppointments.stream()
                 .collect(Collectors.toMap(a -> String.valueOf(a.getId()), a -> a, (a, b) -> a));
 

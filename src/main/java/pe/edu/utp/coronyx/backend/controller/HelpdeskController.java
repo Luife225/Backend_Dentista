@@ -24,6 +24,9 @@ public class HelpdeskController {
     private final List<HelpdeskTicketDto> tickets = new CopyOnWriteArrayList<>();
     private final List<HelpdeskBitacoraDto> bitacora = new CopyOnWriteArrayList<>();
     private final AtomicLong bitacoraIdGen = new AtomicLong(100);
+    private volatile List<HelpdeskCatalogDto> dbCatalogCache = null;
+    private volatile long dbCatalogCacheExpiresAtMs = 0L;
+    private static final long CATALOG_CACHE_TTL_MS = 10 * 60 * 1000L; // 10 minutos
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -128,30 +131,38 @@ public class HelpdeskController {
     public ResponseEntity<List<HelpdeskCatalogDto>> getCatalog(@RequestParam(required = false) String rol) {
         if (jdbcTemplate != null) {
             try {
-                String sql = """
-                    SELECT id, solicitante_rol, titulo, descripcion, tipo_itil,
-                           probabilidad, impacto, prioridad, responsable_rol,
-                           sla_minutos, ruta_accion, accion_label
-                    FROM catalogo_incidencia
-                    WHERE activo = true
-                    ORDER BY id ASC
-                """;
-                List<HelpdeskCatalogDto> dbCatalog = jdbcTemplate.query(sql, (rs, rowNum) -> new HelpdeskCatalogDto(
-                        rs.getString("id"),
-                        rs.getString("solicitante_rol"),
-                        rs.getString("titulo"),
-                        rs.getString("descripcion"),
-                        rs.getString("tipo_itil"),
-                        rs.getInt("impacto"),
-                        rs.getInt("probabilidad"),
-                        rs.getString("prioridad"),
-                        rs.getString("responsable_rol"),
-                        rs.getInt("sla_minutos"),
-                        rs.getString("ruta_accion"),
-                        rs.getString("accion_label")
-                ));
+                long now = System.currentTimeMillis();
+                List<HelpdeskCatalogDto> dbCatalog = dbCatalogCache;
+                if (dbCatalog == null || now >= dbCatalogCacheExpiresAtMs) {
+                    String sql = """
+                        SELECT id, solicitante_rol, titulo, descripcion, tipo_itil,
+                               probabilidad, impacto, prioridad, responsable_rol,
+                               sla_minutos, ruta_accion, accion_label
+                        FROM catalogo_incidencia
+                        WHERE activo = true
+                        ORDER BY id ASC
+                    """;
+                    dbCatalog = jdbcTemplate.query(sql, (rs, rowNum) -> new HelpdeskCatalogDto(
+                            rs.getString("id"),
+                            rs.getString("solicitante_rol"),
+                            rs.getString("titulo"),
+                            rs.getString("descripcion"),
+                            rs.getString("tipo_itil"),
+                            rs.getInt("impacto"),
+                            rs.getInt("probabilidad"),
+                            rs.getString("prioridad"),
+                            rs.getString("responsable_rol"),
+                            rs.getInt("sla_minutos"),
+                            rs.getString("ruta_accion"),
+                            rs.getString("accion_label")
+                    ));
+                    if (!dbCatalog.isEmpty()) {
+                        dbCatalogCache = List.copyOf(dbCatalog);
+                        dbCatalogCacheExpiresAtMs = now + CATALOG_CACHE_TTL_MS;
+                    }
+                }
 
-                if (!dbCatalog.isEmpty()) {
+                if (dbCatalog != null && !dbCatalog.isEmpty()) {
                     if (rol == null || rol.isBlank()) {
                         return ResponseEntity.ok(dbCatalog);
                     }
@@ -234,6 +245,7 @@ public class HelpdeskController {
                         ELSE 1
                       END DESC,
                       t.fecha_registro DESC
+                    LIMIT 250
                 """;
                 List<HelpdeskTicketDto> dbTickets = jdbcTemplate.query(sql, (rs, rowNum) -> new HelpdeskTicketDto(
                         formatTicketId(rs.getInt("id")),

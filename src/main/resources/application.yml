@@ -7,12 +7,19 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/coronyx}
     username: ${DB_USERNAME:coronyx_app}
     password: ${DB_PASSWORD:1234}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:6}
+      minimum-idle: ${DB_POOL_MIN_IDLE:1}
+      idle-timeout: ${DB_POOL_IDLE_TIMEOUT_MS:120000}
+      max-lifetime: ${DB_POOL_MAX_LIFETIME_MS:900000}
+      connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:10000}
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
     properties:
       hibernate:
+        default_batch_fetch_size: 32
         jdbc:
           time_zone: America/Lima
   servlet:

@@ -4,6 +4,9 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import pe.edu.utp.coronyx.backend.model.User;
@@ -17,11 +20,21 @@ import java.util.Map;
 @Service
 public class JwtService {
 
-    @Value("${jwt.secret:coronyx-dental-system-secret-key-2026-super-secure-token-jwt-utp-platform}")
+    private static final Logger log = LoggerFactory.getLogger(JwtService.class);
+    private static final String DEFAULT_DEV_SECRET = "coronyx-dental-system-secret-key-2026-super-secure-token-jwt-utp-platform";
+
+    @Value("${jwt.secret:" + DEFAULT_DEV_SECRET + "}")
     private String secretKey;
 
-    @Value("${jwt.expiration-ms:86400000}") // 24 horas por defecto
+    @Value("${jwt.expiration-ms:28800000}") // 8 horas por defecto (turno clínico)
     private long expirationMs;
+
+    @PostConstruct
+    void validateSecretConfiguration() {
+        if (DEFAULT_DEV_SECRET.equals(secretKey) || secretKey == null || secretKey.length() < 32) {
+            log.warn("[SECURITY] JWT_SECRET está usando el valor por defecto de desarrollo. Configure la variable de entorno JWT_SECRET (>=32 caracteres aleatorios) en producción.");
+        }
+    }
 
     private Key getSigningKey() {
         byte[] keyBytes = secretKey.getBytes(StandardCharsets.UTF_8);
