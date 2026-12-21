@@ -3,6 +3,7 @@ package pe.edu.utp.coronyx.backend.security;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
@@ -12,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import pe.edu.utp.coronyx.backend.controller.AuthController;
 import pe.edu.utp.coronyx.backend.model.User;
 import pe.edu.utp.coronyx.backend.repository.UserRepository;
 import pe.edu.utp.coronyx.backend.service.JwtService;
@@ -35,13 +37,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        String header = request.getHeader("Authorization");
-        if (header == null || !header.startsWith("Bearer ")) {
+        String jwt = extractJwt(request);
+        if (jwt == null || jwt.isBlank()) {
             chain.doFilter(request, response);
             return;
         }
         SecurityContextHolder.clearContext();
-        String jwt = header.substring(7).trim();
         try {
             Claims claims = jwtService.extractAllClaims(jwt);
             String role = claims.get("rol", String.class);
@@ -78,6 +79,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             log.debug("Sesión rechazada en {}: {}", request.getRequestURI(), ex.getClass().getSimpleName());
         }
         chain.doFilter(request, response);
+    }
+
+    private String extractJwt(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        if (header != null && header.startsWith("Bearer ")) {
+            String token = header.substring(7).trim();
+            if (!token.isEmpty()) return token;
+        }
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (AuthController.SESSION_COOKIE_NAME.equals(cookie.getName())
+                        && cookie.getValue() != null && !cookie.getValue().isBlank()) {
+                    return cookie.getValue().trim();
+                }
+            }
+        }
+        return null;
     }
 
     private Long id(String value) {

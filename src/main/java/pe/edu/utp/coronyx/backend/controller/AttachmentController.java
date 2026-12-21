@@ -68,13 +68,19 @@ public class AttachmentController {
         }
 
         String safeFilename = attachment.getNombreOriginal() != null
-                ? attachment.getNombreOriginal().replace("\"", "")
+                ? attachment.getNombreOriginal().replace("\"", "").replace("\r", "").replace("\n", "")
                 : "adjunto.bin";
+
+        boolean inlineSafe = mediaType.getType().equalsIgnoreCase("image")
+                || MediaType.APPLICATION_PDF.isCompatibleWith(mediaType);
+        String disposition = (inlineSafe ? "inline" : "attachment") + "; filename=\"" + safeFilename + "\"";
 
         return ResponseEntity.ok()
                 .contentType(mediaType)
                 .contentLength(attachment.getPesoBytes())
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + safeFilename + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
                 .body(resource);
     }
 
