@@ -70,6 +70,13 @@ class PanoramicDetectorSession:
             )
         t0 = time.perf_counter()
         self.weights_sha256 = sha256(self.weights_path.read_bytes()).hexdigest()
+        import os as _os
+        try:
+            import torch  # noqa: PLC0415
+            threads = max(1, int(_os.getenv("TORCH_NUM_THREADS", "2")))
+            torch.set_num_threads(threads)
+        except Exception:
+            pass
         from ultralytics import YOLO  # noqa: PLC0415  # pyrefly: ignore[missing-import]
 
         self.model = YOLO(str(self.weights_path))
