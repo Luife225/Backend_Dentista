@@ -54,6 +54,15 @@ public class Patient {
     @Column(name = "fecha_nacimiento")
     private LocalDate fechaNacimiento;
 
+    @Column(name = "cumpleanos_mes")
+    private Short cumpleanosMes;
+
+    @Column(name = "cumpleanos_dia")
+    private Short cumpleanosDia;
+
+    @Column(name = "datos_incompletos", nullable = false)
+    private boolean datosIncompletos = false;
+
     @Size(max = 30)
     @Column(name = "telefono", length = 30)
     private String telefono;
@@ -199,6 +208,34 @@ public class Patient {
 
     public void setFechaNacimiento(LocalDate fechaNacimiento) {
         this.fechaNacimiento = fechaNacimiento;
+        if (fechaNacimiento != null) {
+            this.cumpleanosMes = (short) fechaNacimiento.getMonthValue();
+            this.cumpleanosDia = (short) fechaNacimiento.getDayOfMonth();
+        }
+    }
+
+    public Short getCumpleanosMes() {
+        return cumpleanosMes;
+    }
+
+    public void setCumpleanosMes(Short cumpleanosMes) {
+        this.cumpleanosMes = cumpleanosMes;
+    }
+
+    public Short getCumpleanosDia() {
+        return cumpleanosDia;
+    }
+
+    public void setCumpleanosDia(Short cumpleanosDia) {
+        this.cumpleanosDia = cumpleanosDia;
+    }
+
+    public boolean isDatosIncompletos() {
+        return datosIncompletos;
+    }
+
+    public void setDatosIncompletos(boolean datosIncompletos) {
+        this.datosIncompletos = datosIncompletos;
     }
 
     public String getTelefono() {
