@@ -45,6 +45,14 @@ management:
 
 server:
   port: ${PORT:${SERVER_PORT:8081}}
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:40}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:4}
+  compression:
+    enabled: true
+    min-response-size: 1024
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain,application/javascript,text/css
 
 jwt:
   secret: ${JWT_SECRET:cambiar-esta-clave-secreta-en-produccion-minimo-256-bits-super-segura}
@@ -60,8 +68,11 @@ coronyx:
     default-threshold: ${CORONYX_ML_THRESHOLD:0.25}
     timeout-ms: ${CORONYX_ML_TIMEOUT_MS:120000}
   corovoz:
+    python-autostart: ${COROVOZ_PYTHON_AUTOSTART:true}
     gemini-api-key: ${GEMINI_API_KEY:}
     reason-model: ${GEMINI_REASON_MODEL:gemini-3.5-flash-lite}
-    tts-model: ${GEMINI_TTS_MODEL:gemini-3.8-flash-tts}
+    tts-model: ${GEMINI_TTS_MODEL:gemini-3.1-flash-tts-preview}
     live-voice: ${GEMINI_LIVE_VOICE:Aoede}
     live-daily-limit: ${COROVOZ_LIVE_DAILY_LIMIT:120}
+  reminders:
+    interval-ms: ${CORONYX_REMINDERS_INTERVAL_MS:180000}

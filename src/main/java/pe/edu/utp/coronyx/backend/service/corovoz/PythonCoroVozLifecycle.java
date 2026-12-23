@@ -3,6 +3,7 @@ package pe.edu.utp.coronyx.backend.service.corovoz;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
@@ -20,9 +21,13 @@ public class PythonCoroVozLifecycle implements ApplicationRunner {
     private final PythonCoroVozClient client;
     private Process child;
 
+    @Value("${coronyx.corovoz.python-autostart:true}")
+    private boolean autostartEnabled = true;
+
     public PythonCoroVozLifecycle(PythonCoroVozClient client) { this.client = client; }
 
     @Override public synchronized void run(ApplicationArguments args) {
+        if (!autostartEnabled) return;
         if ("false".equalsIgnoreCase(System.getenv().getOrDefault("COROVOZ_PYTHON_AUTOSTART", "true"))) return;
         URI url = client.baseUri();
         if (!"127.0.0.1".equals(url.getHost()) && !"localhost".equals(url.getHost()) && !"::1".equals(url.getHost())) return;

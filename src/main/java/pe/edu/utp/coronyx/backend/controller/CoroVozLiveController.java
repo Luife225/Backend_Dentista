@@ -54,10 +54,10 @@ public class CoroVozLiveController {
             "gemini-3.5-flash"
     );
     private static final List<String> TTS_MODEL_POOL = List.of(
-            "gemini-3.8-flash-tts",
             "gemini-3.1-flash-tts-preview",
             "gemini-2.5-flash-preview-tts",
-            "gemini-3.8-flash-lite-tts"
+            "gemini-3.8-flash-lite-tts",
+            "gemini-3.8-flash-tts"
     );
     private static final Pattern RATE_PATTERN = Pattern.compile("rate\\s*=\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern OFF_TOPIC_PATTERN = Pattern.compile(
@@ -77,13 +77,14 @@ public class CoroVozLiveController {
     private final AtomicInteger ttsCursor = new AtomicInteger(0);
 
     private final Map<String, String> ttsAudioCache = Collections.synchronizedMap(
-            new LinkedHashMap<>(64, 0.75f, true) {
+            new LinkedHashMap<>(36, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-                    return size() > 60;
+                    return size() > 30;
                 }
             }
     );
+    private volatile String cachedResolvedGeminiKey = null;
 
     @Value("${coronyx.corovoz.gemini-api-key:}")
     private String configuredGeminiKey = "";
@@ -169,7 +170,11 @@ public class CoroVozLiveController {
     public LiveSessionResponse createLiveSession(@AuthenticationPrincipal UserPrincipal principal) {
         authorize(principal);
         LocalDate today = LocalDate.now(LIMA_ZONE);
-        String quotaKey = principal.getUserId() + ":" + today;
+        String todaySuffix = ":" + today;
+        if (dailySessions.size() > 64) {
+            dailySessions.keySet().removeIf(k -> !k.endsWith(todaySuffix));
+        }
+        String quotaKey = principal.getUserId() + todaySuffix;
         int used = dailySessions.computeIfAbsent(quotaKey, k -> new AtomicInteger(0)).incrementAndGet();
         if (used > dailySessionLimit) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
@@ -477,7 +482,7 @@ public class CoroVozLiveController {
      * 3) Conversión automática de PCM L16 crudo a RIFF WAV estándar para reproducción uniforme en el navegador.
      */
     private String synthesizeGeminiWavBase64(String apiKey, String text) {
-        String cacheKey = configuredVoiceName + ":" + text.trim();
+        String cacheKey = configuredVoiceName + ":" + normalize(text);
         String cached = ttsAudioCache.get(cacheKey);
         if (cached != null && !cached.isBlank()) {
             return cached;
@@ -494,26 +499,16 @@ public class CoroVozLiveController {
         int startIdx = Math.floorMod(ttsCursor.getAndIncrement(), pool.size());
         long now = System.currentTimeMillis();
 
-        for (int pass = 0; pass < 2; pass++) {
-            for (int i = 0; i < pool.size(); i++) {
-                String modelName = pool.get((startIdx + i) % pool.size());
-                long cooldownUntil = ttsCooldownUntilMs.getOrDefault(modelName, 0L);
-                if (pass == 0 && cooldownUntil > now) {
-                    continue;
-                }
-                String wav = callSingleTtsModel(apiKey, modelName, text);
-                if (!wav.isBlank()) {
-                    ttsAudioCache.put(cacheKey, wav);
-                    return wav;
-                }
+        for (int i = 0; i < pool.size(); i++) {
+            String modelName = pool.get((startIdx + i) % pool.size());
+            long cooldownUntil = ttsCooldownUntilMs.getOrDefault(modelName, 0L);
+            if (cooldownUntil > now) {
+                continue;
             }
-            if (pass == 0) {
-                try {
-                    Thread.sleep(900);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
+            String wav = callSingleTtsModel(apiKey, modelName, text);
+            if (!wav.isBlank()) {
+                ttsAudioCache.put(cacheKey, wav);
+                return wav;
             }
         }
         return "";
@@ -542,8 +537,8 @@ public class CoroVozLiveController {
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
                     .build();
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
-            if (res.statusCode() == 429) {
-                ttsCooldownUntilMs.put(modelName, System.currentTimeMillis() + 60_000L);
+            if (res.statusCode() == 429 || res.statusCode() >= 500) {
+                ttsCooldownUntilMs.put(modelName, System.currentTimeMillis() + 180_000L);
                 return "";
             }
             if (res.statusCode() >= 200 && res.statusCode() < 300) {
@@ -558,6 +553,7 @@ public class CoroVozLiveController {
                 }
             }
         } catch (Exception ignored) {
+            ttsCooldownUntilMs.put(modelName, System.currentTimeMillis() + 180_000L);
         }
         return "";
     }
@@ -603,9 +599,14 @@ public class CoroVozLiveController {
         if (configuredGeminiKey != null && !configuredGeminiKey.isBlank()) {
             return configuredGeminiKey.trim();
         }
+        String memo = cachedResolvedGeminiKey;
+        if (memo != null) {
+            return memo;
+        }
         String env = System.getenv("GEMINI_API_KEY");
         if (env != null && !env.isBlank()) {
-            return env.trim();
+            cachedResolvedGeminiKey = env.trim();
+            return cachedResolvedGeminiKey;
         }
         for (Path candidate : List.of(Path.of(".env"), Path.of("Backend_Dentista", ".env"))) {
             try {
@@ -615,13 +616,17 @@ public class CoroVozLiveController {
                         if (trimmed.startsWith("GEMINI_API_KEY=")) {
                             String val = trimmed.substring("GEMINI_API_KEY=".length()).trim()
                                     .replaceAll("^[\"']|[\"']$", "");
-                            if (!val.isBlank()) return val;
+                            if (!val.isBlank()) {
+                                cachedResolvedGeminiKey = val;
+                                return val;
+                            }
                         }
                     }
                 }
             } catch (Exception ignored) {
             }
         }
+        cachedResolvedGeminiKey = "";
         return "";
     }
 
