@@ -1,17 +1,25 @@
 package pe.edu.utp.coronyx.backend.controller;
 
 import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import pe.edu.utp.coronyx.backend.dto.PatientAdminDto;
 import pe.edu.utp.coronyx.backend.dto.PatientDto;
+import pe.edu.utp.coronyx.backend.dto.PatientExcelDtos.PatientImportConfirmResponse;
+import pe.edu.utp.coronyx.backend.dto.PatientExcelDtos.PatientImportPreviewResponse;
 import pe.edu.utp.coronyx.backend.security.SecurityUtils;
 import pe.edu.utp.coronyx.backend.security.UserPrincipal;
+import pe.edu.utp.coronyx.backend.service.PatientExcelService;
 import pe.edu.utp.coronyx.backend.service.PatientService;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -19,10 +27,15 @@ import java.util.Map;
 @RequestMapping("/api/v1/patients")
 public class PatientController {
 
-    private final PatientService patientService;
+    private static final MediaType XLSX_MEDIA_TYPE =
+            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
-    public PatientController(PatientService patientService) {
+    private final PatientService patientService;
+    private final PatientExcelService patientExcelService;
+
+    public PatientController(PatientService patientService, PatientExcelService patientExcelService) {
         this.patientService = patientService;
+        this.patientExcelService = patientExcelService;
     }
 
     private UserPrincipal resolvePrincipal(UserPrincipal principal) {
@@ -62,6 +75,62 @@ public class PatientController {
     public ResponseEntity<PatientDto> updateMyPatientProfile(@Valid @RequestBody pe.edu.utp.coronyx.backend.dto.UpdateMyProfileDto dto,
                                                             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(patientService.updateMyPatientProfile(dto, resolvePrincipal(principal)));
+    }
+
+    /** GET /api/v1/patients/excel/template - Descarga la plantilla oficial .xlsx para carga masiva */
+    @GetMapping("/excel/template")
+    public ResponseEntity<byte[]> downloadExcelTemplate(@AuthenticationPrincipal UserPrincipal principal) {
+        byte[] bytes = patientExcelService.generateTemplate(resolvePrincipal(principal));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(XLSX_MEDIA_TYPE);
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename("Plantilla_Carga_Masiva_Pacientes_Coronyx.xlsx")
+                .build());
+        return ResponseEntity.ok().headers(headers).body(bytes);
+    }
+
+    /** GET /api/v1/patients/excel/export - Exporta el directorio de pacientes a Excel (.xlsx) */
+    @GetMapping("/excel/export")
+    public ResponseEntity<byte[]> exportPatientsExcel(@AuthenticationPrincipal UserPrincipal principal) {
+        byte[] bytes = patientExcelService.exportPatients(resolvePrincipal(principal));
+        String fileName = "Pacientes_Coronyx_" + LocalDate.now() + ".xlsx";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(XLSX_MEDIA_TYPE);
+        headers.setContentDisposition(ContentDisposition.attachment().filename(fileName).build());
+        return ResponseEntity.ok().headers(headers).body(bytes);
+    }
+
+    /** POST /api/v1/patients/excel/preview - Valida fila por fila el Excel antes de guardar */
+    @PostMapping(value = "/excel/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<PatientImportPreviewResponse> previewExcelImport(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(name = "allowWithoutDni", defaultValue = "false") boolean allowWithoutDni,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(patientExcelService.previewImport(file, allowWithoutDni, resolvePrincipal(principal)));
+    }
+
+    /** POST /api/v1/patients/excel/export-observed - Descarga un Excel con las filas observadas/incompletas para depuración */
+    @PostMapping(value = "/excel/export-observed", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> exportObservedExcelRows(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(name = "allowWithoutDni", defaultValue = "false") boolean allowWithoutDni,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        byte[] bytes = patientExcelService.exportObservedRows(file, allowWithoutDni, resolvePrincipal(principal));
+        String fileName = "Pacientes_Observados_Incompletos_" + LocalDate.now() + ".xlsx";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(XLSX_MEDIA_TYPE);
+        headers.setContentDisposition(ContentDisposition.attachment().filename(fileName).build());
+        return ResponseEntity.ok().headers(headers).body(bytes);
+    }
+
+    /** POST /api/v1/patients/excel/import - Confirma e importa únicamente las filas válidas del Excel */
+    @PostMapping(value = "/excel/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<PatientImportConfirmResponse> confirmExcelImport(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(name = "allowWithoutDni", defaultValue = "false") boolean allowWithoutDni,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(patientExcelService.confirmImport(file, allowWithoutDni, resolvePrincipal(principal)));
     }
 
     /** GET /api/v1/patients/{id} - Ficha de paciente validada por clínica y permisos */
