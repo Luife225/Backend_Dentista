@@ -61,6 +61,14 @@ public class SmartReminderService {
     private volatile int ciclosEjecutados = 0;
     private final CopyOnWriteArrayList<Map<String, Object>> liveDispatchFeed = new CopyOnWriteArrayList<>();
     private final Map<Long, Set<String>> ledgerCacheByClinic = new ConcurrentHashMap<>();
+    private final Map<Long, String> configJsonCacheByClinic = new ConcurrentHashMap<>();
+    private volatile Map<String, Object> cachedWppStatus = null;
+    private volatile String cachedWppGateway = null;
+    private volatile long cachedWppExpiresAtMs = 0L;
+    private static final long WPP_STATUS_CACHE_TTL_MS = 5_000L;
+
+    @Value("${coronyx.reminders.interval-ms:${CORONYX_REMINDERS_INTERVAL_MS:180000}}")
+    private long reminderIntervalMs = 180_000L;
 
     @Value("${storage.local.directory:${user.home}/.coronyx/storage}")
     private String storageDirectory;
@@ -138,13 +146,23 @@ public class SmartReminderService {
     }
 
     public AutomationConfigDto loadInternalConfig(Long clinicaId) {
-        Path path = getConfigPath(clinicaId);
         AutomationConfigDto cfg = new AutomationConfigDto();
-        if (Files.exists(path)) {
+        String cachedRaw = configJsonCacheByClinic.computeIfAbsent(clinicaId, id -> {
+            Path path = getConfigPath(id);
+            if (Files.exists(path)) {
+                try {
+                    return Files.readString(path, StandardCharsets.UTF_8);
+                } catch (Exception ex) {
+                    log.warn("No se pudo leer configuración de automatización: {}", ex.getMessage());
+                }
+            }
+            return "";
+        });
+        if (cachedRaw != null && !cachedRaw.isBlank()) {
             try {
-                cfg = objectMapper.readValue(Files.readString(path, StandardCharsets.UTF_8), AutomationConfigDto.class);
+                cfg = objectMapper.readValue(cachedRaw, AutomationConfigDto.class);
             } catch (Exception ex) {
-                log.warn("No se pudo leer configuración de automatización: {}", ex.getMessage());
+                log.warn("No se pudo parsear configuración de automatización: {}", ex.getMessage());
             }
         }
         if ((cfg.smtpUsername == null || cfg.smtpUsername.isBlank()) && envSmtpUser != null && !envSmtpUser.isBlank()) {
@@ -220,11 +238,9 @@ public class SmartReminderService {
         }
 
         try {
-            Files.writeString(
-                    getConfigPath(clinicaId),
-                    objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(existing),
-                    StandardCharsets.UTF_8
-            );
+            String serialized = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(existing);
+            Files.writeString(getConfigPath(clinicaId), serialized, StandardCharsets.UTF_8);
+            configJsonCacheByClinic.put(clinicaId, serialized);
         } catch (Exception ex) {
             log.error("Error guardando configuración del piloto automático: {}", ex.getMessage());
         }
@@ -282,10 +298,16 @@ public class SmartReminderService {
         fallback.put("gatewayUrl", gatewayUrl);
 
         if (gatewayUrl == null || gatewayUrl.isBlank()) return fallback;
+        String normalizedGateway = gatewayUrl.replaceAll("/+$", "");
+        long now = System.currentTimeMillis();
+        Map<String, Object> hit = cachedWppStatus;
+        if (hit != null && now < cachedWppExpiresAtMs && normalizedGateway.equals(cachedWppGateway)) {
+            return new LinkedHashMap<>(hit);
+        }
         try {
             HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(gatewayUrl.replaceAll("/+$", "") + "/status"))
-                    .timeout(Duration.ofSeconds(3))
+                    .uri(URI.create(normalizedGateway + "/status"))
+                    .timeout(Duration.ofMillis(1500))
                     .GET()
                     .build();
             HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
@@ -293,10 +315,16 @@ public class SmartReminderService {
                 Map<String, Object> parsed = objectMapper.readValue(res.body(), new TypeReference<Map<String, Object>>() {});
                 parsed.put("serviceOnline", true);
                 parsed.put("gatewayUrl", gatewayUrl);
+                cachedWppGateway = normalizedGateway;
+                cachedWppStatus = Map.copyOf(parsed);
+                cachedWppExpiresAtMs = now + WPP_STATUS_CACHE_TTL_MS;
                 return parsed;
             }
         } catch (Exception ignored) {
         }
+        cachedWppGateway = normalizedGateway;
+        cachedWppStatus = Map.copyOf(fallback);
+        cachedWppExpiresAtMs = now + WPP_STATUS_CACHE_TTL_MS;
         return fallback;
     }
 
@@ -312,6 +340,7 @@ public class SmartReminderService {
             httpClient.send(req, HttpResponse.BodyHandlers.ofString());
         } catch (Exception ignored) {
         }
+        cachedWppExpiresAtMs = 0L;
         return queryWhatsappBridgeStatusInternal(cfg.whatsappGatewayUrl);
     }
 
@@ -327,9 +356,10 @@ public class SmartReminderService {
         boolean wppReady = Boolean.TRUE.equals(wppStatus.get("connected"))
                 || (cfg.callMeBotApiKey != null && !cfg.callMeBotApiKey.isBlank());
 
+        long intervalSec = Math.max(15L, reminderIntervalMs / 1000L);
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("pilotoAutomaticoActivo", cfg.pilotoAutomaticoActivo);
-        status.put("intervaloSegundos", 45);
+        status.put("intervaloSegundos", intervalSec);
         status.put("ciclosEjecutados", ciclosEjecutados);
         status.put("ultimoLatidoEn", ultimoLatidoEn);
         status.put("proximoLatidoEn", proximoLatidoEn);
@@ -640,11 +670,12 @@ public class SmartReminderService {
 
     // ── DEMONIO AUTÓNOMO 24/7 (CADA 45 SEGUNDOS — CERO INTERVENCIÓN HUMANA) ─────
 
-    @Scheduled(fixedDelay = 45000, initialDelay = 10000)
+    @Scheduled(fixedDelayString = "${coronyx.reminders.interval-ms:180000}", initialDelay = 15000)
     @Transactional
     public void autonomousContinuousWatchdog() {
+        long intervalSec = Math.max(15L, reminderIntervalMs / 1000L);
         ultimoLatidoEn = OffsetDateTime.now(LIMA_ZONE);
-        proximoLatidoEn = ultimoLatidoEn.plusSeconds(45);
+        proximoLatidoEn = ultimoLatidoEn.plusSeconds(intervalSec);
         ciclosEjecutados++;
 
         List<Clinic> clinics = clinicRepository.findAll();

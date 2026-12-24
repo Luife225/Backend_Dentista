@@ -27,10 +27,12 @@ default_session = PanoramicDetectorSession(threshold=DEFAULT_THRESHOLD)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    try:
-        default_session.load()
-    except Exception:
-        pass
+    lazy_load = os.getenv("CORONYX_ML_LAZY_LOAD", "false").strip().lower() in {"1", "true", "yes"}
+    if not lazy_load:
+        try:
+            default_session.load()
+        except Exception:
+            pass
     yield
 
 

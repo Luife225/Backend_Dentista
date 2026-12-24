@@ -67,6 +67,16 @@ let latestQrDataUrl = null
 let connectionState = 'initializing'
 let lastError = null
 let reconnecting = false
+let reconnectAttempt = 0
+let cachedWaVersion = null
+let cachedWaVersionExpiresAt = 0
+const WA_VERSION_CACHE_TTL_MS = 6 * 60 * 60 * 1000 // 6 horas
+
+function nextReconnectDelayMs(baseMs = 4000, maxMs = 60000) {
+  const exp = Math.min(reconnectAttempt, 4)
+  reconnectAttempt += 1
+  return Math.min(maxMs, baseMs * Math.pow(2, exp))
+}
 
 /**
  * Limpia el contenido interno de SESSION_DIR sin borrar el directorio raíz
@@ -85,13 +95,25 @@ function clearSessionContents() {
 }
 
 async function resolveWhatsAppVersion() {
+  const now = Date.now()
+  if (cachedWaVersion && now < cachedWaVersionExpiresAt) {
+    return cachedWaVersion
+  }
   try {
     const { version } = await fetchLatestWaWebVersion()
-    if (Array.isArray(version) && version.length === 3) return version
+    if (Array.isArray(version) && version.length === 3) {
+      cachedWaVersion = version
+      cachedWaVersionExpiresAt = now + WA_VERSION_CACHE_TTL_MS
+      return version
+    }
   } catch {}
   try {
     const { version } = await fetchLatestBaileysVersion()
-    if (Array.isArray(version) && version.length === 3) return version
+    if (Array.isArray(version) && version.length === 3) {
+      cachedWaVersion = version
+      cachedWaVersionExpiresAt = now + WA_VERSION_CACHE_TTL_MS
+      return version
+    }
   } catch {}
   return [2, 3000, 1058350443]
 }
@@ -160,6 +182,7 @@ async function startWhatsAppSocket() {
 
       if (connection === 'open') {
         isConnected = true
+        reconnectAttempt = 0
         latestQrDataUrl = null
         connectionState = 'connected'
         const rawId = sock?.user?.id || ''
@@ -192,26 +215,29 @@ async function startWhatsAppSocket() {
           connectionState = 'logged_out'
           latestQrDataUrl = null
           clearSessionContents()
+          const delay = nextReconnectDelayMs(3000, 45000)
           setTimeout(() => {
             reconnecting = false
             startWhatsAppSocket()
-          }, 2500)
+          }, delay)
         } else {
           connectionState = 'reconnecting'
+          const delay = nextReconnectDelayMs(4000, 60000)
           setTimeout(() => {
             reconnecting = false
             startWhatsAppSocket()
-          }, 4000)
+          }, delay)
         }
       }
     })
   } catch (err) {
     connectionState = 'error'
     console.error('[Coronyx WPP] Error iniciando socket:', err.message)
+    const delay = nextReconnectDelayMs(6000, 60000)
     setTimeout(() => {
       reconnecting = false
       startWhatsAppSocket()
-    }, 6000)
+    }, delay)
   } finally {
     reconnecting = false
   }

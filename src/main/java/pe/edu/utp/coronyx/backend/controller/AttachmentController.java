@@ -1,7 +1,9 @@
 package pe.edu.utp.coronyx.backend.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -19,6 +21,7 @@ import pe.edu.utp.coronyx.backend.security.UserPrincipal;
 import pe.edu.utp.coronyx.backend.service.AttachmentService;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping({"/api/v1/attachments", "/api/v1/archivos"})
@@ -49,15 +52,25 @@ public class AttachmentController {
     }
 
     /**
-     * Descarga de binario por proxy autenticado.
-     * En cada solicitud se revalida visibilidad y pertenencia a la clínica en tiempo real.
+     * Descarga de binario por proxy autenticado con validación ETag / 304 Not Modified.
+     * En cada solicitud se revalida visibilidad y pertenencia a la clínica en tiempo real antes de responder 304 o 200.
      */
     @GetMapping({"/{id}/download", "/{id}/descarga"})
     public ResponseEntity<Resource> download(
             @PathVariable("id") Long id,
-            @AuthenticationPrincipal UserPrincipal principal) {
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest request) {
 
         Attachment attachment = attachmentService.getAttachmentMetadataEntity(id, principal);
+        String etag = "\"att-" + attachment.getId() + "-" + attachment.getPesoBytes() + "\"";
+        String ifNoneMatch = request != null ? request.getHeader(HttpHeaders.IF_NONE_MATCH) : null;
+        if (ifNoneMatch != null && (ifNoneMatch.contains(etag) || "*".equals(ifNoneMatch.trim()))) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                    .eTag(etag)
+                    .cacheControl(CacheControl.maxAge(24, TimeUnit.HOURS).cachePrivate().immutable())
+                    .build();
+        }
+
         Resource resource = attachmentService.download(id, principal);
 
         MediaType mediaType;
@@ -78,10 +91,16 @@ public class AttachmentController {
         return ResponseEntity.ok()
                 .contentType(mediaType)
                 .contentLength(attachment.getPesoBytes())
+                .eTag(etag)
+                .cacheControl(CacheControl.maxAge(24, TimeUnit.HOURS).cachePrivate().immutable())
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
                 .body(resource);
+    }
+
+    public ResponseEntity<Resource> download(Long id, UserPrincipal principal) {
+        return download(id, principal, null);
     }
 
     /**

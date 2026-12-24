@@ -6,6 +6,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --omit=dev
 COPY server.js ./
-ENV PORT=8092
+ENV PORT=8092 \
+    NODE_OPTIONS="--max-old-space-size=192"
 EXPOSE 8092
 CMD ["node", "server.js"]

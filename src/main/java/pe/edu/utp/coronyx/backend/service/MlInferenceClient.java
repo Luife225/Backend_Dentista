@@ -14,7 +14,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -37,6 +41,14 @@ public class MlInferenceClient {
     private final long timeoutMs;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
+    private final Map<String, Map<String, Object>> predictionCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Map<String, Object>> eldest) {
+                    return size() > 24;
+                }
+            }
+    );
 
     public MlInferenceClient() {
         this("http://127.0.0.1:8091", 0.25, 120000L);
@@ -109,6 +121,13 @@ public class MlInferenceClient {
                 : "radiografia.png";
 
         String formattedThreshold = String.format(Locale.US, "%.4f", threshold);
+        String cacheKey = safeFileName + ":" + sha256Hex(imageBytes) + ":" + formattedThreshold;
+        Map<String, Object> cached = predictionCache.get(cacheKey);
+        if (cached != null) {
+            log.info("[ML-CLIENT] Cache hit de inferencia para '{}' (threshold={})", safeFileName, formattedThreshold);
+            return new LinkedHashMap<>(cached);
+        }
+
         URI uri = URI.create(baseUrl + "/predict?threshold=" + formattedThreshold);
 
         HttpRequest request = HttpRequest.newBuilder(uri)
@@ -145,6 +164,7 @@ public class MlInferenceClient {
 
             log.info("[ML-CLIENT] Inferencia completada para '{}': status={}, findings_count={}",
                     safeFileName, status, payload.get("findings_count"));
+            predictionCache.put(cacheKey, new LinkedHashMap<>(payload));
             return payload;
 
         } catch (IllegalArgumentException | MlServiceUnavailableException ex) {
@@ -160,6 +180,15 @@ public class MlInferenceClient {
                     "El servicio de inferencia ML no está disponible en " + baseUrl
                             + ". Inicie el servicio local antes de analizar.",
                     ex);
+        }
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(bytes));
+        } catch (Exception e) {
+            return String.valueOf(bytes.length);
         }
     }
 
